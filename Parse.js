@@ -1,0 +1,304 @@
+/**
+ * Parse.gs: pure, deterministic helpers (no Google services), so they can be unit-tested in Node.
+ * Used by Inbox.gs (ingest + preview resolver).
+ */
+
+var P = (function () {
+  var IGNORE_HOSTS = /(^|\.)(google\.com|googleusercontent\.com|gstatic\.com|facebook\.com|instagram\.com|twitter\.com|x\.com|mailchimp\.com|list-manage\.com|w3\.org)$/i;
+
+  /** Text written in this message, without the quoted thread. */
+  function ownText(body) {
+    var s = String(body || '');
+    var cut = s.search(/(^|\n)\s*(Il\s+\d[\s\S]{0,150}?ha scritto:|On\s+[\s\S]{0,150}?wrote:|-{2,}\s*(Original|Forwarded) (Message|message))/i);
+    if (cut >= 0) s = s.slice(0, cut);
+    var own = s.split(/\r?\n/).filter(function (l) { return !/^\s*>/.test(l); }).join('\n').trim();
+    // Claudio sometimes pastes a whole promo as quoted lines: use it if nothing else is left.
+    if (!/https?:\/\//i.test(own) && cut < 0) own = s.replace(/^\s*>\s?/gm, '').trim();
+    return own;
+  }
+
+  function cleanUrl(u) {
+    u = String(u).replace(/&amp;/g, '&').replace(/[.,;:!?*_)\]'">]+$/, '');
+    try {
+      // drop tracking params, keep the rest
+      u = u.replace(/([?&])(utm_[a-z]+|fbclid|mc_cid|mc_eid)=[^&#]*/gi, '$1').replace(/[?&]+(#|$)/, '$1').replace(/\?&/, '?');
+    } catch (e) {}
+    return u;
+  }
+
+  function hostOf(u) {
+    var m = String(u).match(/^https?:\/\/([^\/?#:]+)/i);
+    return m ? m[1].toLowerCase().replace(/^www\./, '') : '';
+  }
+
+  function extractUrls(text) {
+    var out = [], seen = {};
+    // Claudio sometimes glues links together ("...002.jpghttps://clone.nl/item85789.html"): split them first
+    var t = String(text || '').replace(/([^\s("'<])(https?:\/\/)/gi, '$1 $2');
+    (t.match(/https?:\/\/[^\s<>"'\]\)]+/gi) || []).forEach(function (raw) {
+      var u = cleanUrl(raw);
+      var h = hostOf(u);
+      if (!h || IGNORE_HOSTS.test(h)) return;
+      if (/\.(png|jpe?g|gif|webp|svg)(\?|$)/i.test(u)) return;
+      var k = normUrl(u);
+      if (!seen[k]) { seen[k] = 1; out.push(u); }
+    });
+    return out;
+  }
+
+  /** Canonical form used for dedupe across mailings. */
+  function normUrl(u) {
+    return cleanUrl(u).toLowerCase().replace(/^http:/, 'https:').replace(/\/\/www\./, '//')
+      .replace(/\/lang_[a-z]{2}$/, '').replace(/[?&]si=[^&]*/, '').replace(/\/+$/, '');
+  }
+
+  /** Short stable id for a URL (djb2, hex). */
+  function linkId(u) {
+    var s = normUrl(u), h = 5381;
+    for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+    return 'L' + (h >>> 0).toString(16);
+  }
+
+  function kindOf(u) {
+    var h = hostOf(u);
+    if (/bandcamp\.com$/.test(h)) return 'bandcamp';
+    if (/soundcloud\.com$/.test(h)) return 'soundcloud';
+    if (/(youtube\.com|youtu\.be)$/.test(h)) return 'youtube';
+    if (/deejay\.de$/.test(h)) return 'deejay';
+    if (/samply\.app$/.test(h)) return 'samply';
+    if (/drive\.google\.com$/.test(h)) return 'drive';
+    return 'store';
+  }
+
+  /** Line of text just above a URL (Claudio puts "*Artist Title Label*" there). */
+  function contextFor(text, url) {
+    var lines = String(text || '').split(/\r?\n/);
+    var idx = -1;
+    for (var i = 0; i < lines.length; i++) if (lines[i].indexOf(url) >= 0 || lines[i].indexOf(url.replace(/&/g, '&amp;')) >= 0) { idx = i; break; }
+    if (idx < 0) return '';
+    // text on the same line after the URL ("... huge tip", "fine febbraio 2027")
+    var same = lines[idx].split(url).pop().replace(/https?:\/\/\S+/g, '').trim();
+    for (var j = idx - 1; j >= 0 && j >= idx - 4; j--) {
+      if (/https?:\/\//.test(lines[j])) break;       // previous link: no own context
+      var l = stripMarkup(lines[j]);
+      if (!l) continue;
+      if (/(\b\w+ image)\1|image$/i.test(l)) continue; // "Short Span imageShort Span image"
+      if (l.length > 140) break;                      // a description paragraph, not a title line
+      return same ? l + ' · ' + stripMarkup(same) : l;
+    }
+    return stripMarkup(same);
+  }
+
+  function stripMarkup(s) {
+    // * and _ are always emphasis; "/" only when it hugs a space or the ends ("/*BIG TIP!! *", but keep "sa pa/picture")
+    return String(s || '').replace(/[*_]+/g, ' ').replace(/(^|\s)\/+|\/+(?=\s|$)/g, '$1')
+      .replace(/\s+/g, ' ').trim();
+  }
+
+  function decodeEntities(s) {
+    return String(s || '').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>').replace(/&#(\d+);/g, function (_, n) { return String.fromCharCode(+n); })
+      .replace(/&amp;/g, '&');
+  }
+
+  function escapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function ogMeta(html) {
+    function pick(prop) {
+      var re = new RegExp('<meta[^>]+(?:property|name)=["\']' + prop + '["\'][^>]*content=["\']([^"\']*)["\']', 'i');
+      var re2 = new RegExp('<meta[^>]+content=["\']([^"\']*)["\'][^>]*(?:property|name)=["\']' + prop + '["\']', 'i');
+      var m = String(html).match(re) || String(html).match(re2);
+      return m ? decodeEntities(m[1]).trim() : '';
+    }
+    var t = pick('og:title');
+    if (!t) { var m = String(html).match(/<title[^>]*>([^<]*)<\/title>/i); t = m ? decodeEntities(m[1]).trim() : ''; }
+    return { title: t, image: pick('og:image'), description: pick('og:description') };
+  }
+
+  /** Bandcamp album/track page → tracks with (expiring) mp3-128 URLs. */
+  function parseBandcamp(html) {
+    var m = String(html).match(/data-tralbum=["']([^"']+)["']/i);
+    if (!m) return null;
+    var data;
+    try { data = JSON.parse(decodeEntities(m[1])); } catch (e) { return null; }
+    var tracks = (data.trackinfo || []).map(function (t) {
+      return { title: t.title || '', mp3: (t.file && t.file['mp3-128']) || '', dur: Math.round(t.duration || 0) };
+    });
+    return {
+      artist: data.artist || '', album: (data.current && data.current.title) || '',
+      tracks: tracks,
+    };
+  }
+
+  /** Every mp3 URL in a page (plain or JSON-escaped), absolutized. */
+  function findMp3s(html, base) {
+    var s = String(html).replace(/\\\//g, '/');
+    var re = /(?:https?:)?\/\/[^"'\s<>()]+?\.mp3(?:\?[^"'\s<>()]*)?|["'](\/[^"'\s<>]+?\.mp3)["']/gi, m, out = [], seen = {};
+    var origin = (String(base).match(/^https?:\/\/[^\/]+/) || [''])[0];
+    while ((m = re.exec(s))) {
+      var u = m[1] ? origin + m[1] : m[0];
+      if (/^\/\//.test(u)) u = 'https:' + u;
+      if (!seen[u]) { seen[u] = 1; out.push(u); }
+    }
+    return out;
+  }
+
+  var BAD_CAT = /^(UNTITLED|HYBRID|TR|FROM|ALBUM|TRACK|SIDE|VOL|PART|YEAR|ON|IN|AT|MK|CDJ|RMX|REMIX|TAKE|NO|EGORY|ITEM|TOP|BEST)[- ]?\d|^\d*180G$|^(19|20)\d\d$/i;
+
+  /** Catalog-number guess: "DKMNTL109", "eya034", "SO007", "7VFA001", "PARYA010", "SUM001". */
+  function guessCatno(texts) {
+    var stop = /^(LP|EP|MP3|WAV|VINYL|ITEM\d+|LANG|HTTPS?|COM|NL|DE|UK|MK2|SL1200|12|2X12|3X12|2026|2027)$/i;
+    var re = /\b([A-Z]{2,8}[- ]?\d{2,4}[A-Z]?|\d[A-Z]{2,6}\d{2,4})\b/gi;
+    for (var i = 0; i < texts.length; i++) {
+      var s = String(texts[i] || '').replace(/https?:\/\/[^\/]+\//, ' ').replace(/[_\/]/g, ' ');
+      var m;
+      while ((m = re.exec(s))) {
+        var c = m[1].replace(/\s+/, '');
+        if (!stop.test(c) && !BAD_CAT.test(c) && /[A-Za-z]/.test(c) && /\d/.test(c) && !/^\d+$/.test(c)) return c.toUpperCase();
+      }
+    }
+    return '';
+  }
+
+  /** Marco's own text is an order: "ordino", "ordinami", "prendimene", "ne voglio", "tienimi", "due copie". */
+  function isOrderText(own) {
+    return /\bordin(o|ami|o anche)\b|\bprendimene\b|\bne voglio\b|\btienimi\b|\b(due|tre|2|3) copie\b/i.test(String(own || ''));
+  }
+
+  /** Links an order email refers to (quoted promo included). Several links → keep those matching the subject. */
+  function orderedUrls(subject, body) {
+    var urls = extractUrls(String(body || '').replace(/^\s*>+\s?/gm, '').replace(/<(https?:[^>]+)>/g, ' $1 '));
+    if (urls.length <= 1) return urls;
+    var words = String(subject || '').toLowerCase().replace(/^(re|fwd?):\s*/i, '').split(/[^a-z0-9]+/)
+      .filter(function (w) { return w.length >= 4 && !/^(vinyl|records?|ltd|edition|bandcamp|album|https?)$/.test(w); });
+    return urls.filter(function (u) {
+      var slug = u.toLowerCase();
+      return words.some(function (w) { return slug.indexOf(w) >= 0; });
+    });
+  }
+
+  /** Body of an order email: "ordino", then the original promo link on its own line (plain + HTML hyperlink). */
+  function orderBody(url) {
+    var u = /^https?:\/\//i.test(String(url || '')) ? String(url) : '';
+    return {
+      plain: u ? 'ordino\n' + u : 'ordino',
+      html: u ? 'ordino<br><a href="' + escapeHtml(u) + '">' + escapeHtml(u) + '</a>' : 'ordino',
+    };
+  }
+
+  /** Store-specific snippet URLs that a plain ".mp3" search misses (checked against live pages, Dec 2026). */
+  function storeSnippets(url, html) {
+    var h = hostOf(url), s = String(html), out = [];
+    if (/clone\.nl$/.test(h)) {
+      // <a class="preview" href="https://clone.nl/platen/mp3/85775/1 Void.mp3" rel="85775">: the file name has spaces
+      // and must be kept whole (".../85775/1" is a 404). Pages also list related items: keep only this one.
+      var id = (String(url).match(/item(\d+)/) || [])[1];
+      var re = /href=["'](?:https?:)?\/\/(?:www\.)?clone\.nl\/platen\/mp3\/(\d+)\/([^"']+?\.mp3)["']/gi, m, seen = {};
+      while (id && (m = re.exec(s))) {
+        if (m[1] !== id) continue;
+        var u = 'https://clone.nl/platen/mp3/' + id + '/' + decodeEntities(m[2]).replace(/ /g, '%20');
+        if (!seen[u]) { seen[u] = 1; out.push(u); }
+      }
+    } else if (/redeyerecords\.co\.uk$/.test(h)) {
+      // side A = sounds.redeyerecords.co.uk/<id>.mp3, then <id>b.mp3, <id>c.mp3 ... one per data-sample button
+      var sid = (s.match(/sounds\.redeyerecords\.co\.uk\/(\d+)\.mp3/) || [])[1];
+      var sides = (s.match(/data-sample=["']([a-h])["']/g) || []).map(function (x) { return x.slice(-2, -1); });
+      var uniq = sides.filter(function (x, i) { return sides.indexOf(x) === i; });
+      if (sid) (uniq.length ? uniq : ['a']).forEach(function (l) {
+        out.push('https://sounds.redeyerecords.co.uk/' + sid + (l === 'a' ? '' : l) + '.mp3');
+      });
+    }
+    return out;
+  }
+
+  /** Track name from a snippet file name: ".../85775/1%20Void.mp3" → "1 Void"; bare ids ("203575b.mp3") → "Track n". */
+  function snippetTitle(u, i) {
+    var f = String(u).split(/[?#]/)[0].split('/').pop();
+    try { f = decodeURIComponent(f); } catch (e) {}
+    f = f.replace(/\.mp3$/i, '').trim();
+    return !f || /^\d+[a-h]?$/i.test(f) ? 'Track ' + (i + 1) : f;
+  }
+
+  /** Catalog number written as a label in a store page ("Cat.No: NIO02", "Catalog # SO007"). */
+  function labeledCatno(html) {
+    // needs an explicit "Cat. No" / "Cat#" / "Catalog(ue)" label: never matches CSS like "category-bannerH1"
+    var m = String(html).replace(/<[^>]+>/g, ' ').match(/\b(?:cat\.?\s*(?:no|nr|number|#)\.?|catalog(?:ue)?(?:\s*(?:no|nr|number|#))?\.?)\s*[:#]?\s+([A-Z0-9][A-Z0-9.-]{1,12}\d[A-Z]?)\b/i);
+    var c = m ? m[1].toUpperCase() : '';
+    return c && /[A-Z]/.test(c) && !BAD_CAT.test(c) ? c : '';
+  }
+
+  /** Readable fallback title from a URL slug: ".../203471-nio02-beltrac-afterimage/" → "nio02 beltrac afterimage". */
+  function slugTitle(u) {
+    var parts = String(u).split(/[?#]/)[0].replace(/\/lang_[a-z]{2}\/?$/i, '').replace(/\/+$/, '').split('/');
+    var s = decodeURIComponent(parts[parts.length - 1] || '').replace(/\.(html?|php)$/i, '')
+      .replace(/^\d+[-_]/, '').replace(/__?\d{5,}$/, '').replace(/[-_]+/g, ' ').trim();
+    return /^item\d+$/i.test(s) || s.length < 3 ? '' : s;
+  }
+
+  /** deejay.de search page → product URLs ("..._Vinyl__1160044"). */
+  function parseDeejaySearch(html) {
+    var re = /href=["'](?:https?:\/\/www\.deejay\.de)?\/([^"'?#\s]+?_(?:Vinyl|LP|12inch|10inch|7inch)?_{1,2}\d{5,8})["']/gi, m, out = [], seen = {};
+    while ((m = re.exec(String(html)))) {
+      var u = 'https://www.deejay.de/' + m[1];
+      if (!seen[u]) { seen[u] = 1; out.push(u); }
+    }
+    return out;
+  }
+
+  function deejaySearchUrl(q) {
+    return 'https://www.deejay.de/' + encodeURIComponent(String(q).trim().replace(/\s+/g, ' ')).replace(/%20/g, '+');
+  }
+
+  function youtubeId(u) {
+    var m = String(u).match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/);
+    return m ? m[1] : '';
+  }
+
+  function soundcloudWidget(u) {
+    return 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(u) + '&auto_play=false&visual=false&show_comments=false';
+  }
+
+  /** "In Motion, by Bas Dobbelaer" → "Bas Dobbelaer - In Motion". */
+  function cleanTitle(t) {
+    t = String(t || '').replace(/\s*\|\s*(Bandcamp|Clone|Redeye Records|Rush Hour|Hardwax|Boomkat|deejay\.de).*$/i, '').trim();
+    var m = t.match(/^(.*),\s+by\s+(.+)$/i);
+    return m ? m[2].trim() + ' - ' + m[1].trim() : t;
+  }
+
+  function genresFromLabels(names, nonGenre) {
+    var seen = {}, out = [];
+    names.forEach(function (n) {
+      if (n.indexOf('_us/') !== 0 || nonGenre.indexOf(n) >= 0) return;
+      var g = n.replace(/^_us\/(z_general\/)?/, '').replace(/^\./, '').trim().toLowerCase();
+      if (g && !seen[g]) { seen[g] = 1; out.push(g); }
+    });
+    return out;
+  }
+
+  /** Ordered list of playable sources for a card: deejay.de first when found, then the original link. */
+  function rankSources(rec) {
+    var list = [];
+    if (rec.deejay && rec.deejay.length) list.push({ src: 'deejay.de', tracks: rec.deejay });
+    if (rec.kind === 'bandcamp') list.push({ src: 'bandcamp', live: true });
+    else if (rec.mp3s && rec.mp3s.length) list.push({ src: rec.host, tracks: rec.mp3s.map(function (u, i) { return { title: snippetTitle(u, i), mp3: u }; }) });
+    if (rec.kind === 'soundcloud') list.push({ src: 'soundcloud', embed: soundcloudWidget(rec.url) });
+    if (rec.kind === 'youtube' && youtubeId(rec.url)) list.push({ src: 'youtube', embed: 'https://www.youtube.com/embed/' + youtubeId(rec.url) });
+    return list;
+  }
+
+  return {
+    ownText: ownText, extractUrls: extractUrls, normUrl: normUrl, linkId: linkId, hostOf: hostOf, kindOf: kindOf,
+    contextFor: contextFor, ogMeta: ogMeta, parseBandcamp: parseBandcamp, findMp3s: findMp3s, guessCatno: guessCatno,
+    parseDeejaySearch: parseDeejaySearch, deejaySearchUrl: deejaySearchUrl, youtubeId: youtubeId,
+    soundcloudWidget: soundcloudWidget, cleanTitle: cleanTitle, labeledCatno: labeledCatno, storeSnippets: storeSnippets,
+    snippetTitle: snippetTitle, isOrderText: isOrderText, orderedUrls: orderedUrls, orderBody: orderBody,
+    slugTitle: slugTitle, genresFromLabels: genresFromLabels, rankSources: rankSources, decodeEntities: decodeEntities,
+    escapeHtml: escapeHtml, stripMarkup: stripMarkup,
+  };
+})();
+
+if (typeof module !== 'undefined') module.exports = P;

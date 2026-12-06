@@ -1,0 +1,373 @@
+/**
+ * Ultrasuoni listening inbox: Apps Script web app bound to the "Ultrasuoni tracker" Sheet.
+ *
+ *  syncInbox()  (trigger, every 30 min)  Gmail → Links tab (one row per preview link) → resolve previews
+ *  doGet()      the web app (Inbox.html): cards + player with pitch fader + Ordina / Wishlist / Skip
+ *
+ * Deterministic: no LLM. Gmail is only changed by your button presses (draft reply, archive).
+ */
+
+var CFG = {
+  SHOP: ['ultrasuonirecord@gmail.com', 'ultrasuonirecord@fastwebnet.it'],
+  LOOKBACK_DAYS: 21,
+  // Genre mailings are kept only if the thread carries one of these labels (personal "marco" emails always kept).
+  TASTE_LABELS: ['_us/deeptechno', '_us/dubtechno', '_us/minimal', '_us/dubhouse', '_us/psychedelictechno',
+    '_us/z_general/.house', '_us/z_general/.deephouse', '_us/z_general/.dub', '_us/z_general/.progressivehouse',
+    '_us/progressive', '_us/z_general/.tech-house'],
+  NON_GENRE: ['_us', '_us/_orders', '_us/_shipped', '_us/_priority', '_us/logged-orders', '_us/z_general', '_us/various'],
+  MAX_THREADS_PER_RUN: 120,
+  MAX_RESOLVE_PER_RUN: 30,
+  MAX_RUN_MS: 5 * 60 * 1000,
+  UA: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36',
+};
+
+var LINK_COLS = ['id', 'status', 'url', 'host', 'kind', 'title', 'context', 'catno', 'genres', 'personal', 'priority',
+  'image', 'deejay_url', 'mp3s', 'deejay_mp3s', 'thread_ids', 'msg_id', 'received', 'subject', 'resolved_at',
+  'decided_at', 'draft_id', 'notes'];
+var OPEN = 'open', DONE = ['ordered', 'skipped'];
+
+/* ============================== setup ============================== */
+
+function setupInbox() {
+  var sh = sheet_('Links');
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, LINK_COLS.length).setValues([LINK_COLS]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'syncInbox'; })
+    .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('syncInbox').timeBased().everyMinutes(30).create();
+  var p = PropertiesService.getScriptProperties();
+  if (p.getProperty('SEND_ORDERS') === null) p.setProperty('SEND_ORDERS', 'false');
+  syncInbox();
+}
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Inbox')
+    .addItem('Sync now', 'syncInbox')
+    .addItem('Re-resolve previews (all open)', 'reresolveOpen')
+    .addItem('Setup / reinstall trigger', 'setupInbox')
+    .addToUi();
+}
+
+/* ============================== sync ============================== */
+
+function syncInbox() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  var t0 = Date.now();
+  try {
+    var db = new LinkDb_();
+    ingest_(db, t0);
+    resolvePending_(db, t0);
+  } finally { lock.releaseLock(); }
+}
+
+function ingest_(db, t0) {
+  var from = '(' + CFG.SHOP.map(function (a) { return 'from:' + a; }).join(' OR ') + ')';
+  var q = from + ' -subject:totale newer_than:' + CFG.LOOKBACK_DAYS + 'd';
+  var threads = GmailApp.search(q, 0, CFG.MAX_THREADS_PER_RUN);
+  var ord = orderedSets_(), orderedThreads = ord.threads, orderedLinks = ord.links;
+  threads.forEach(function (t) {
+    if (Date.now() - t0 > CFG.MAX_RUN_MS / 2) return;
+    var labels = t.getLabels().map(function (l) { return l.getName(); });
+    var personal = /marco/i.test(t.getFirstMessageSubject());
+    var taste = labels.some(function (n) { return CFG.TASTE_LABELS.indexOf(n) >= 0; });
+    if (!personal && !taste) return;
+    var genres = P.genresFromLabels(labels, CFG.NON_GENRE).join(' / ');
+    var priority = labels.indexOf('_us/_priority') >= 0 ? 'yes' : '';
+    t.getMessages().forEach(function (m) {
+      if (!isShop_(m.getFrom())) return;
+      var own = P.ownText(m.getPlainBody());
+      P.extractUrls(own).forEach(function (u) {
+        var id = P.linkId(u), cur = db.get(id);
+        if (cur) { db.addThread(id, t.getId()); return; }
+        var done = orderedThreads[t.getId()] || orderedLinks[id];
+        db.add({
+          id: id, status: done ? 'ordered' : OPEN, url: u, host: P.hostOf(u), kind: P.kindOf(u),
+          context: P.contextFor(own, u), catno: P.guessCatno([P.contextFor(own, u), u]), genres: genres,
+          personal: personal ? 'yes' : '', priority: priority, thread_ids: t.getId(), msg_id: m.getId(),
+          received: m.getDate(), subject: m.getSubject(),
+          notes: orderedLinks[id] ? 'ordinato via email: ' + orderedLinks[id] : orderedThreads[t.getId()] ? 'hai già risposto "ordino" in questo thread' : '',
+        });
+      });
+    });
+  });
+  db.rows().forEach(function (r) {
+    // orders sent from a new thread (changed subject) or by email elsewhere: close cards that are still open
+    if ((r.status === OPEN || r.status === 'wishlist') && orderedLinks[r.id]) {
+      r.status = 'ordered'; r.decided_at = new Date(); r.notes = 'ordinato via email: ' + orderedLinks[r.id]; db.touch(r.id);
+    }
+    // Clone snippets saved before the Dec 2026 fix were cut at the space (".../85775/1", a 404): resolve again
+    if (r.resolved_at && /clone\.nl\/platen\/mp3\/\d+\/\d+\s*(\n|$)/.test(String(r.mp3s || ''))) { r.resolved_at = ''; db.touch(r.id); }
+  });
+  db.flush();
+}
+
+/**
+ * Marco's sent orders → { threads: ids of threads with an order, links: linkId → order subject }.
+ * Changing the subject of a reply makes Gmail start a NEW thread, so orders are also matched by the
+ * promo link quoted (or pasted) in the order email. If the email holds several links, only those whose
+ * URL shares a word with the order subject are counted, so a quoted list doesn't close everything.
+ */
+function orderedSets_() {
+  var out = { threads: {}, links: {} };
+  var q = 'in:sent (' + CFG.SHOP.map(function (a) { return 'to:' + a; }).join(' OR ') + ') newer_than:' + (CFG.LOOKBACK_DAYS + 60) + 'd';
+  GmailApp.search(q, 0, 300).forEach(function (t) {
+    t.getMessages().forEach(function (m) {
+      if (isShop_(m.getFrom())) return;
+      var body = m.getPlainBody();
+      if (!P.isOrderText(P.ownText(body))) return;
+      out.threads[t.getId()] = 1;
+      P.orderedUrls(m.getSubject(), body).forEach(function (u) { out.links[P.linkId(u)] = m.getSubject() || 'ordino'; });
+    });
+  });
+  return out;
+}
+
+function resolvePending_(db, t0) {
+  var n = 0;
+  db.rows().forEach(function (r) {
+    if (r.resolved_at || n >= CFG.MAX_RESOLVE_PER_RUN || Date.now() - t0 > CFG.MAX_RUN_MS) return;
+    try { resolveOne_(r); } catch (e) { r.notes = trim_((r.notes ? r.notes + ' | ' : '') + 'resolve: ' + e.message); }
+    r.resolved_at = new Date();
+    db.touch(r.id);
+    n++;
+  });
+  db.flush();
+}
+
+function reresolveOpen() {
+  var db = new LinkDb_();
+  db.rows().forEach(function (r) {
+    if (r.status === OPEN || r.status === 'wishlist') { r.resolved_at = ''; r.catno = P.guessCatno([r.context]); r.title = ''; db.touch(r.id); }
+  });
+  db.flush();
+  resolvePending_(db, Date.now());
+}
+
+/** Page metadata + preview sources for one link. */
+function resolveOne_(r) {
+  if (r.kind === 'drive' || r.kind === 'samply') { r.title = r.title || r.context; return; }
+  var html = fetch_(r.url);
+  if (html) {
+    var og = P.ogMeta(html);
+    r.title = P.cleanTitle(og.title) || r.context;
+    r.image = og.image && /^https:\/\//.test(og.image) ? og.image : '';
+    if (r.kind === 'bandcamp') {
+      var bc = P.parseBandcamp(html);
+      if (bc) r.title = (bc.artist ? bc.artist + ' - ' : '') + (bc.album || r.title);
+    } else if (r.kind === 'store' || r.kind === 'deejay') {
+      var snip = P.storeSnippets(r.url, html);
+      r.mp3s = (snip.length ? snip : P.findMp3s(html, r.url)).slice(0, 12).join('\n');
+    }
+    if (!r.catno) r.catno = P.labeledCatno(html) || P.guessCatno([r.context, og.title, r.url, og.description]
+      .concat(lines_(r.mp3s).map(function (u) { return u.split('/').pop().replace(/[ab]?\d?\.mp3.*$/i, ''); })));
+  }
+  if (!r.title) r.title = r.context || P.slugTitle(r.url);
+  if (r.kind === 'deejay') { r.deejay_url = r.url; r.deejay_mp3s = r.mp3s; return; }
+  var dj = deejayLookup_(r.catno, r.title);
+  if (dj) { r.deejay_url = dj.url; r.deejay_mp3s = dj.mp3s.join('\n'); }
+}
+
+/** Find the same release on deejay.de (by catalog number, then by title) and collect its snippet mp3s. */
+function deejayLookup_(catno, title) {
+  var queries = [];
+  if (catno) queries.push(catno);
+  if (title && title.length > 6) queries.push(title.replace(/[^\w\s-]/g, ' ').replace(/\s+/g, ' ').slice(0, 60));
+  for (var i = 0; i < queries.length; i++) {
+    var html = fetch_(P.deejaySearchUrl(queries[i]));
+    if (!html) continue;
+    var hits = P.parseDeejaySearch(html);
+    // a catno query must hit a product whose slug contains that catno, a title query must be a single hit
+    var pick = i === 0 && catno
+      ? hits.filter(function (u) { return u.toUpperCase().indexOf(catno.replace(/[- ]/g, '')) >= 0; })[0]
+      : (hits.length === 1 ? hits[0] : null);
+    if (!pick) continue;
+    var page = fetch_(pick);
+    var mp3s = page ? P.findMp3s(page, pick) : [];
+    if (mp3s.length) return { url: pick, mp3s: mp3s.slice(0, 12) };
+    return { url: pick, mp3s: [] };
+  }
+  return null;
+}
+
+function fetch_(url) {
+  var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true,
+    headers: { 'User-Agent': CFG.UA, 'Accept-Language': 'en,it;q=0.8' } });
+  var code = res.getResponseCode();
+  return code >= 200 && code < 300 ? res.getContentText() : '';
+}
+
+/** Run from the editor: shows what each site returns to Google's servers (code, size, mp3s, deejay hits). */
+function diagFetch() {
+  ['https://www.deejay.de/EYA034', 'https://www.deejay.de/DKMNTL109',
+   'https://www.vinylfuture.com/Haris_Sleep_Another_Day_NT04_Vinyl__1273095', 'https://www.juno.co.uk/',
+   'https://clone.nl/item85775.html', 'https://www.redeyerecords.co.uk/vinyl/203575-eya034-agostino-casillo-night-mechanics-ep/',
+  ].forEach(function (u) {
+    var res = UrlFetchApp.fetch(u, { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': CFG.UA } });
+    var html = res.getContentText();
+    console.log(res.getResponseCode() + ' ' + html.length + 'B ' + u + ' | mp3s=' + P.findMp3s(html, u).length +
+      ' | snippets=' + P.storeSnippets(u, html).length +
+      ' | deejayHits=' + P.parseDeejaySearch(html).length + ' | title=' + P.ogMeta(html).title.slice(0, 60));
+  });
+}
+
+/* ============================== web app ============================== */
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('Inbox').setTitle('Ultrasuoni inbox')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** Cards for the UI (open + wishlist + last 50 decided). */
+function api_list() {
+  var db = new LinkDb_();
+  var rows = db.rows().filter(function (r) { return r.status !== 'superseded'; });
+  var live = rows.filter(function (r) { return r.status === OPEN || r.status === 'wishlist'; });
+  var done = rows.filter(function (r) { return DONE.indexOf(r.status) >= 0; })
+    .sort(function (a, b) { return +new Date(b.decided_at || 0) - +new Date(a.decided_at || 0); }).slice(0, 50);
+  return {
+    sendOrders: PropertiesService.getScriptProperties().getProperty('SEND_ORDERS') === 'true',
+    cards: live.concat(done).map(function (r) {
+      // google.script.run drops the whole reply if any value is a Date, so everything goes out as text
+      var s = function (v) { return v instanceof Date ? v.toISOString() : v === null || v === undefined ? '' : String(v); };
+      return { id: s(r.id), status: s(r.status), url: s(r.url), host: s(r.host), kind: s(r.kind),
+        title: s(r.title || r.context || r.url), context: s(r.context), catno: s(r.catno), genres: s(r.genres),
+        personal: r.personal === 'yes', priority: r.priority === 'yes', image: s(r.image), deejay_url: s(r.deejay_url),
+        received: r.received ? new Date(r.received).toISOString() : '', subject: s(r.subject), msg_id: s(r.msg_id),
+        hasDeejay: !!r.deejay_mp3s, notes: s(r.notes) };
+    }),
+  };
+}
+
+/** Playable sources for one card, deejay.de first. Bandcamp mp3 links expire, so they're fetched fresh. */
+function api_sources(id) {
+  var r = new LinkDb_().get(id);
+  if (!r) throw new Error('unknown link ' + id);
+  var rec = { kind: r.kind, host: r.host, url: r.url, mp3s: lines_(r.mp3s),
+    deejay: lines_(r.deejay_mp3s).map(function (u, i) { return { title: trackName_(u, i), mp3: u }; }) };
+  var list = P.rankSources(rec);
+  list.forEach(function (s) {
+    if (s.live) {
+      var c = CacheService.getScriptCache(), k = 'bc_' + id, hit = c.get(k);
+      var bc = hit ? JSON.parse(hit) : P.parseBandcamp(fetch_(r.url) || '');
+      if (bc && !hit) c.put(k, JSON.stringify(bc), 1800);
+      s.tracks = bc ? bc.tracks.filter(function (t) { return t.mp3; }) : [];
+    }
+  });
+  return list.filter(function (s) { return s.embed || (s.tracks && s.tracks.length); });
+}
+
+/** Fallback when a store blocks hot-linking: stream the snippet through Apps Script as a data: URI. */
+function api_audio(url) {
+  if (!/^https:\/\//.test(url) || !/\.mp3(\?|$)|bcbits\.com\/stream|clone\.nl\/platen\/mp3\//.test(url)) throw new Error('not an audio url');
+  var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { 'User-Agent': CFG.UA, Referer: url } });
+  if (res.getResponseCode() !== 200) throw new Error('audio ' + res.getResponseCode());
+  var blob = res.getBlob();
+  if (blob.getBytes().length > 12 * 1024 * 1024) throw new Error('audio too large');
+  return 'data:audio/mpeg;base64,' + Utilities.base64Encode(blob.getBytes());
+}
+
+/**
+ * Button actions. order → draft (or send) "ordino" reply in the promo thread; wishlist; skip; reopen (undo).
+ * The order body is "ordino" + the original promo link on its own line, as a hyperlink.
+ * After order/skip, every thread whose links are all ordered/skipped is archived; reopen moves them back.
+ */
+function api_act(id, action) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var db = new LinkDb_(), r = db.get(id);
+    if (!r) throw new Error('unknown link ' + id);
+    var out = { id: id, archived: [], unarchived: [] };
+    if (action === 'order') {
+      var send = PropertiesService.getScriptProperties().getProperty('SEND_ORDERS') === 'true';
+      var msg = GmailApp.getMessageById(r.msg_id);
+      var body = P.orderBody(r.url);
+      var opts = { subject: orderSubject_(r), htmlBody: body.html };
+      if (send) { msg.reply(body.plain, opts); out.sent = true; }
+      else { var d = msg.createDraftReply(body.plain, opts); r.draft_id = d.getId(); out.draft = true; }
+      r.status = 'ordered';
+    } else if (action === 'skip') r.status = 'skipped';
+    else if (action === 'wishlist') r.status = 'wishlist';
+    else if (action === 'reopen') {
+      if (r.draft_id) { try { GmailApp.getDraft(r.draft_id).deleteDraft(); out.draftDeleted = true; } catch (e) {} r.draft_id = ''; }
+      r.status = OPEN;
+    } else throw new Error('unknown action ' + action);
+    r.decided_at = action === 'reopen' ? '' : new Date();
+    db.touch(id);
+    db.flush();
+
+    lines_(String(r.thread_ids).replace(/,/g, '\n')).forEach(function (tid) {
+      var t = GmailApp.getThreadById(tid);
+      if (!t) return;
+      var siblings = db.rows().filter(function (x) { return String(x.thread_ids).split(',').indexOf(tid) >= 0; });
+      var allDone = siblings.every(function (x) { return DONE.indexOf(x.status) >= 0; });
+      if (allDone && t.isInInbox()) { t.moveToArchive(); out.archived.push(t.getFirstMessageSubject()); }
+      if (!allDone && action === 'reopen' && !t.isInInbox()) { t.moveToInbox(); out.unarchived.push(t.getFirstMessageSubject()); }
+    });
+    return out;
+  } finally { lock.releaseLock(); }
+}
+
+function api_setSend(on) {
+  PropertiesService.getScriptProperties().setProperty('SEND_ORDERS', on ? 'true' : 'false');
+  return on;
+}
+
+function orderSubject_(r) {
+  var t = String(r.title || r.context || r.url).replace(/\s+/g, ' ').trim();
+  if (r.catno && t.toUpperCase().indexOf(r.catno) < 0) t += ' ' + r.catno;
+  return t.slice(0, 200);
+}
+
+/* ============================== Links table ============================== */
+
+function LinkDb_() {
+  var sh = sheet_('Links');
+  if (sh.getLastRow() === 0) sh.getRange(1, 1, 1, LINK_COLS.length).setValues([LINK_COLS]);
+  var v = sh.getDataRange().getValues(), head = v[0];
+  var byId = {}, list = [], dirty = {}, added = [];
+  v.slice(1).forEach(function (row, i) {
+    if (!row[0]) return;
+    var o = {}; head.forEach(function (h, j) { o[h] = row[j]; });
+    o._row = i + 2; byId[o.id] = o; list.push(o);
+  });
+  this.get = function (id) { return byId[id]; };
+  this.rows = function () { return list; };
+  this.touch = function (id) { dirty[id] = 1; };
+  this.add = function (o) { byId[o.id] = o; list.push(o); added.push(o); };
+  this.addThread = function (id, tid) {
+    var o = byId[id], ids = String(o.thread_ids || '').split(',').filter(String);
+    if (ids.indexOf(tid) < 0) { ids.push(tid); o.thread_ids = ids.join(','); dirty[id] = 1; }
+  };
+  this.flush = function () {
+    var toRow = function (o) { return head.map(function (h) { return o[h] === undefined || o[h] === null ? '' : o[h]; }); };
+    Object.keys(dirty).forEach(function (id) {
+      var o = byId[id];
+      if (o._row) sh.getRange(o._row, 1, 1, head.length).setValues([toRow(o)]);
+    });
+    if (added.length) {
+      var start = sh.getLastRow() + 1;
+      sh.getRange(start, 1, added.length, head.length).setValues(added.map(toRow));
+      added.forEach(function (o, i) { o._row = start + i; });
+    }
+    dirty = {}; added = [];
+  };
+}
+
+/* ============================== helpers ============================== */
+
+function sheet_(name) {
+  var ss = SpreadsheetApp.getActive();
+  return ss.getSheetByName(name) || ss.insertSheet(name);
+}
+function isShop_(from) { from = String(from).toLowerCase(); return CFG.SHOP.some(function (a) { return from.indexOf(a) >= 0; }); }
+function lines_(s) { return String(s || '').split(/\n/).map(function (x) { return x.trim(); }).filter(String); }
+function trim_(s) { return String(s).slice(0, 500); }
+function trackName_(u, i) {
+  var f = decodeURIComponent(String(u).split('/').pop().split('?')[0]).replace(/\.mp3$/i, '');
+  var side = f.match(/([a-d]\d?)$/i);
+  return side ? side[1].toUpperCase() : 'Track ' + (i + 1);
+}
