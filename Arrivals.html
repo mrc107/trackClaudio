@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><base target="_top"><title>Arrivi</title>
+<html lang="en"><head><meta charset="utf-8"><title>Arrivi</title>
 <style>
  body{font:14px -apple-system,system-ui,sans-serif;margin:24px;color:#222;max-width:1200px}
  h1{font-size:20px;margin:0 0 4px} h2{font-size:15px;margin:24px 0 8px}
@@ -37,11 +37,21 @@ Già spuntati = quelli arrivati/pagati nel tracker. Togli quello che manca; spun
 
 <script>
 let rows = [], cands = {}, digi = {};
+</script>
+<script>
 const $ = s => document.querySelector(s);
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+</script>
+<script>
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+</script>
+<script>
 const say = t => { $("#log").style.display = "block"; $("#log").textContent = t; };
 
+</script>
+<script>
 const gs = (fn, ...a) => new Promise((ok, ko) => google.script.run.withSuccessHandler(ok).withFailureHandler(e => { say(String(e.message || e)); ko(e); })[fn](...a));
+</script>
+<script>
 function draw() {
   $("#rows").innerHTML = rows.map((r, i) => {
     const c = cands[i] || [], src = r.source === "pending order" ? "pending" : (r.source === "added by you" ? "you" : "");
@@ -66,8 +76,31 @@ function draw() {
   }).join("");
 }
 
+</script>
+<script>
+function linkTitles() {
+  var trs = document.querySelectorAll("#rows tr");
+  for (var i = 0; i < trs.length; i++) {
+    var r = rows[i], td = trs[i].children[2];
+    if (!r || !r.discogs_id || !td) continue;
+    var b = td.querySelector("b");
+    if (!b || !b.nextSibling) continue;
+    var t = b.nextSibling, a = document.createElement("a");
+    a.href = "https://www.discogs.com/release/" + String(r.discogs_id).replace(/\D/g, "");
+    a.target = "_blank";
+    td.insertBefore(a, b);
+    a.appendChild(b);
+    a.appendChild(t);
+  }
+}
+var drawPlain = draw;
+draw = function () { drawPlain(); linkTitles(); };
+</script>
+<script>
 function setId(i, v) { const m = String(v).match(/(\d{4,})/); if (m) { rows[i].discogs_id = m[1]; rows[i].discogs_title = "release " + m[1]; rows[i].auto = false; draw(); } }
 
+</script>
+<script>
 async function lookup(i, force) {
   const r = rows[i];
   if (!force && (cands[i] || !r.include)) return;
@@ -77,6 +110,8 @@ async function lookup(i, force) {
   draw();
 }
 
+</script>
+<script>
 async function findOther() {
   const q = $("#q").value.trim(); if (!q) return;
   const res = await gs("arr_search", "", q);
@@ -85,6 +120,8 @@ async function findOther() {
     <a href="https://www.discogs.com/release/${x.id}" target="_blank">open</a> <button onclick='addOther(${JSON.stringify(x).replace(/'/g, "&#39;")})'>è nel pacco</button></div>`).join("") || "nothing found";
 }
 
+</script>
+<script>
 function addOther(x) {
   const [artist, ...t] = x.title.split(" - ");
   rows.push({key: "", artist, title: t.join(" - "), label: "", catno: x.catno, tracker_status: "", source: "added by you",
@@ -92,6 +129,8 @@ function addOther(x) {
   cands[rows.length - 1] = [x]; draw();
 }
 
+</script>
+<script>
 async function digital(i) {
   digi[i] = "cerco…"; draw();
   const d = await gs("arr_digital", rows[i]);
@@ -99,9 +138,15 @@ async function digital(i) {
     <a href="${esc(b.url)}" target="_blank">Bandcamp: ${esc(b.name)}</a></div>`).join("") || '<div class="flag">niente su Bandcamp</div>';
   digi[i] = bc + '<div>' + d.stores.map(s => `<a href="${esc(s.url)}" target="_blank">${esc(s.name)}</a>`).join(" · ") + '</div>'; draw();
 }
+</script>
+<script>
 async function save() { await gs("arr_save", rows); say("salvato"); }
+</script>
+<script>
 async function reset() { if (!confirm("Ricominciare dal tracker? Le scelte fatte qui si perdono.")) return; rows = await gs("arr_reset"); cands = {}; draw(); lookAll(); }
 
+</script>
+<script>
 async function addToDiscogs() {
   const todo = rows.filter(r => r.include);
   const missing = todo.filter(r => !r.discogs_id);
@@ -111,7 +156,29 @@ async function addToDiscogs() {
   say(rows.filter(r => r.result).map(r => `${r.artist} – ${r.title}: ${r.result}`).join("\n") + "\n\nEtichette: sul Mac lancia  labels-new");
 }
 
+</script>
+<script>
 function goTo(view) { gs("arr_url").then(u => { window.top.location.href = u + (view ? "?view=" + view : ""); }); }
+</script>
+<script>
 async function lookAll() { for (let i = 0; i < rows.length; i++) { try { await lookup(i); } catch (e) { break; } } }
-(async () => { rows = await gs("arr_box"); draw(); lookAll(); })();
-</script></body></html>
+</script>
+<script>
+</script>
+<script>
+window.addEventListener("error", e => say("Errore: " + e.message));
+</script>
+<script>
+window.addEventListener("unhandledrejection", e => say("Errore: " + String((e.reason && e.reason.message) || e.reason)));
+</script>
+<script>
+(async () => {
+  say("carico…");
+  rows = await gs("arr_box");
+  say(rows.length ? "" : "Nessun record nel box (premi «ricomincia dal tracker»)");
+  if (rows.length) $("#log").style.display = "none";
+  draw(); lookAll();
+})();
+
+</script>
+</body></html>

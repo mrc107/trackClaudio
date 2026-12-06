@@ -95,11 +95,26 @@ function discogs_(path, method) {
 
 function normCat_(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
 
+/** "Balearic London Balearic London Edits Vol. 4" -> "Balearic London 4": each word once, filler words dropped. */
+function simplifyQ_(q) {
+  var seen = {}, out = [];
+  String(q).split(/\s+/).forEach(function (w) {
+    var k = w.toLowerCase();
+    if (!w || /^(edits?|ep|lp|vol\.?|volume|12"|7")$/.test(k) || seen[k]) return;
+    seen[k] = 1; out.push(w);
+  });
+  return out.join(' ');
+}
+
 /** Candidates for one record: by catno first, by artist + title if that finds nothing. */
 function arr_search(catno, q) {
   var base = '/database/search?type=release&per_page=15';
   var d = catno ? discogs_(base + '&catno=' + encodeURIComponent(catno)) : { results: [] };
   if (!(d.results || []).length && q) d = discogs_(base + '&q=' + encodeURIComponent(q));
+  if (!(d.results || []).length && q) {                    // still nothing: same words, without repeats and filler (Edits, EP, Vol.)
+    var q2 = simplifyQ_(q);
+    if (q2 && q2 !== q) d = discogs_(base + '&q=' + encodeURIComponent(q2));
+  }
   var list = (d.results || []).map(function (r) {
     var f = r.format || [];
     return { id: String(r.id), title: r.title || '', catno: r.catno || '', year: String(r.year || ''),
