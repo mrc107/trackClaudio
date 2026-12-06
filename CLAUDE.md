@@ -1,0 +1,24 @@
+# Ultrasuoni tracker (Apps Script web app)
+
+Bound to the "Ultrasuoni tracker" Google Sheet. clasp links this folder to the script (`.clasp.json`).
+
+| File | What |
+|---|---|
+| `Code.js` | Gmail sync → Links tab, web app `doGet`, Inbox API (`api_*`) |
+| `Parse.js` | pure parsing helpers (`P.*`), tested with `node --test` |
+| `Inbox.html` | the Inbox / Tracker page |
+| `arrivals.js`, `Arrivals.html` | the Arrivi page (`?view=arrivi`): confirm the box, pick the Discogs release, add to Discogs, digital-version links |
+| `tests/` | Node tests for `Parse.js` |
+
+## Workflow
+1. Branch from `master`, change, `node --test`, open a PR. Marco reviews and merges.
+2. After merge: `/deploy-tracker` (or `clasp push` then `clasp deploy -i <deploymentId> -d "…"`).
+   Always `-i`: a plain `clasp deploy` makes a new deployment with a new URL.
+3. `.claspignore` keeps `.claude/`, `tests/`, docs and `.mcp.json` out of Apps Script.
+
+## Rules
+- Nothing sends email, changes labels or writes the Sheet except Marco's own button presses.
+- Releases status only moves forward: promo < wishlist < ordered < shipped < arrived < paid < collected.
+- Discogs token lives in Script Properties (menu Arrivi → Imposta token Discogs…), never in code or cells.
+- Never force a Discogs match: preselect only when exactly one vinyl release has that exact catno.
+- Labels are not made here: `~/Documents/labels/arrivals/arrivals.py run` on the Mac.
