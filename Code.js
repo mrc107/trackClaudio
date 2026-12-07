@@ -48,6 +48,7 @@ function onOpen() {
     .addItem('Re-resolve previews (all open)', 'reresolveOpen')
     .addItem('Setup / reinstall trigger', 'setupInbox')
     .addToUi();
+  arrMenu_();
 }
 
 /* ============================== sync ============================== */
@@ -215,7 +216,8 @@ function diagFetch() {
 
 /* ============================== web app ============================== */
 
-function doGet() {
+function doGet(e) {
+  if (e && e.parameter && e.parameter.view === 'arrivi') return arrivalsPage_();
   return HtmlService.createHtmlOutputFromFile('Inbox').setTitle('Ultrasuoni inbox')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }

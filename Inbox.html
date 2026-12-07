@@ -84,7 +84,7 @@ a.t{color:var(--ink);text-decoration:none;display:block}a.t:hover{text-decoratio
 <body>
 <header>
   <div class="top">
-    <h1>Ultrasuoni</h1><div class="views" role="tablist"><button class="chip" id="vInbox" aria-pressed="true">Inbox</button><button class="chip" id="vTracker" aria-pressed="false">Tracker</button></div><span class="count" id="count">loading…</span><span class="grow"></span>
+    <h1>Ultrasuoni</h1><div class="views" role="tablist"><button class="chip" id="vInbox" aria-pressed="true">Inbox</button><button class="chip" id="vTracker" aria-pressed="false">Tracker</button><button class="chip" id="vArrivi" aria-pressed="false" onclick="google.script.run.withSuccessHandler(u => window.top.location.href = u + '?view=arrivi').arr_url()">Arrivi</button></div><span class="count" id="count">loading…</span><span class="grow"></span>
     <input type="search" id="q" placeholder="Cerca artista, label, catno" aria-label="Search">
   </div>
   <div class="chips" id="chips" role="toolbar" aria-label="Filters"></div>

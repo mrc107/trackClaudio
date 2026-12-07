@@ -1,0 +1,8 @@
+# Only the Apps Script sources go to Google. Everything else stays local.
+.git/**
+.claude/**
+tests/**
+node_modules/**
+**/*.md
+.mcp.json
+package*.json
