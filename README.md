@@ -54,8 +54,8 @@ clasp login
 
 1. **Clone the repo**
    ```sh
-   git clone https://github.com/mrc107/ultrasuoni-tracker.git
-   cd ultrasuoni-tracker
+   git clone https://github.com/mrc107/djAdmin.git
+   cd djAdmin
    ```
 2. **Point clasp at your Apps Script project.** `.clasp.json` holds the `scriptId`. For your own copy, create or open a Sheet, go to Extensions → Apps Script, and copy the Script ID from Project Settings into `.clasp.json`.
 3. **Push the code**
