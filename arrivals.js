@@ -93,18 +93,7 @@ function discogs_(path, method) {
   return txt ? JSON.parse(txt) : {};
 }
 
-function normCat_(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
-
-/** "Balearic London Balearic London Edits Vol. 4" -> "Balearic London 4": each word once, filler words dropped. */
-function simplifyQ_(q) {
-  var seen = {}, out = [];
-  String(q).split(/\s+/).forEach(function (w) {
-    var k = w.toLowerCase();
-    if (!w || /^(edits?|ep|lp|vol\.?|volume|12"|7")$/.test(k) || seen[k]) return;
-    seen[k] = 1; out.push(w);
-  });
-  return out.join(' ');
-}
+/* The matching rules (P.normCat, P.simplifyQ, P.sureRelease, P.bandcampMatch, P.overlap) live in Parse.js: pure, tested in Node. */
 
 /** Candidates for one record: by catno first, by artist + title if that finds nothing. */
 function arr_search(catno, q) {
@@ -112,7 +101,7 @@ function arr_search(catno, q) {
   var d = catno ? discogs_(base + '&catno=' + encodeURIComponent(catno)) : { results: [] };
   if (!(d.results || []).length && q) d = discogs_(base + '&q=' + encodeURIComponent(q));
   if (!(d.results || []).length && q) {                    // still nothing: same words, without repeats and filler (Edits, EP, Vol.)
-    var q2 = simplifyQ_(q);
+    var q2 = P.simplifyQ(q);
     if (q2 && q2 !== q) d = discogs_(base + '&q=' + encodeURIComponent(q2));
   }
   var list = (d.results || []).map(function (r) {
@@ -121,8 +110,7 @@ function arr_search(catno, q) {
       country: r.country || '', format: f.join(', '), vinyl: f.indexOf('Vinyl') >= 0, thumb: r.thumb || '' };
   });
   list.sort(function (a, b) { return b.vinyl - a.vinyl; });
-  var sure = list.filter(function (r) { return r.vinyl && catno && normCat_(r.catno) === normCat_(catno); });
-  return { results: list, sure: sure.length === 1 ? sure[0].id : '' };
+  return { results: list, sure: P.sureRelease(list, catno) };
 }
 
 /**
@@ -204,10 +192,9 @@ function arr_digital(row) {
     (((JSON.parse(res.getContentText()).auto || {}).results) || []).forEach(function (r) {
       if (seen[r.item_url_path]) return;
       seen[r.item_url_path] = 1;
-      var t = overlap_(title, r.name), a = /^various/i.test(artist) ? 1 : overlap_(artist, r.band_name);
-      if (t < 0.6) return;
-      out.bandcamp.push({ url: r.item_url_path, name: r.band_name + ' – ' + r.name, img: r.img || '',
-        match: a >= 0.5 ? 'match' : 'forse' });
+      var m = P.bandcampMatch(title, artist, r.name, r.band_name);
+      if (!m) return;
+      out.bandcamp.push({ url: r.item_url_path, name: r.band_name + ' – ' + r.name, img: r.img || '', match: m });
     });
   });
   out.bandcamp.sort(function (x, y) { return ['tracker', 'match', 'forse'].indexOf(x.match) - ['tracker', 'match', 'forse'].indexOf(y.match); });
@@ -219,15 +206,4 @@ function arr_digital(row) {
     { name: 'Juno Download', url: 'https://www.junodownload.com/search/?q%5Ball%5D%5B%5D=' + q },
   ];
   return out;
-}
-
-/** Share of the words of `a` that appear in `b` (lowercase, accents and punctuation ignored). */
-function overlap_(a, b) {
-  var w = function (s) {
-    return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-      .replace(/[^a-z0-9]+/g, ' ').split(' ').filter(function (x) { return x && ['the', 'ep', 'lp', 'and', 'a'].indexOf(x) < 0; });
-  };
-  var A = w(a), B = w(b);
-  if (!A.length) return 0;
-  return A.filter(function (x) { return B.indexOf(x) >= 0; }).length / A.length;
 }

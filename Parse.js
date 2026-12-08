@@ -290,7 +290,48 @@ var P = (function () {
     return list;
   }
 
+  /* ---- Arrivi matching rules (moved from arrivals.js so Node can test them) ---- */
+
+  /** Catalogue number with everything but letters and digits removed: "ABC-012" == "abc 012". */
+  function normCat(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+
+  /** "Balearic London Balearic London Edits Vol. 4" -> "Balearic London 4": each word once, filler words dropped. */
+  function simplifyQ(q) {
+    var seen = {}, out = [];
+    String(q).split(/\s+/).forEach(function (w) {
+      var k = w.toLowerCase();
+      if (!w || /^(edits?|ep|lp|vol\.?|volume|12"|7")$/.test(k) || seen[k]) return;
+      seen[k] = 1; out.push(w);
+    });
+    return out.join(' ');
+  }
+
+  /** Id of the release to preselect: only when EXACTLY ONE vinyl release has this exact catno, else ''. */
+  function sureRelease(list, catno) {
+    var sure = (list || []).filter(function (r) { return r.vinyl && catno && normCat(r.catno) === normCat(catno); });
+    return sure.length === 1 ? sure[0].id : '';
+  }
+
+  /** Share of the words of `a` that appear in `b` (lowercase, accents and punctuation ignored). */
+  function overlap(a, b) {
+    var w = function (s) {
+      return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ').split(' ').filter(function (x) { return x && ['the', 'ep', 'lp', 'and', 'a'].indexOf(x) < 0; });
+    };
+    var A = w(a), B = w(b);
+    if (!A.length) return 0;
+    return A.filter(function (x) { return B.indexOf(x) >= 0; }).length / A.length;
+  }
+
+  /** Bandcamp hit vs the record: null (title too different), 'match' (title AND artist agree) or 'forse' (title only). */
+  function bandcampMatch(title, artist, hitName, hitBand) {
+    if (overlap(title, hitName) < 0.6) return null;
+    var a = /^various/i.test(artist) ? 1 : overlap(artist, hitBand);
+    return a >= 0.5 ? 'match' : 'forse';
+  }
+
   return {
+    normCat: normCat, simplifyQ: simplifyQ, sureRelease: sureRelease, overlap: overlap, bandcampMatch: bandcampMatch,
     ownText: ownText, extractUrls: extractUrls, normUrl: normUrl, linkId: linkId, hostOf: hostOf, kindOf: kindOf,
     contextFor: contextFor, ogMeta: ogMeta, parseBandcamp: parseBandcamp, findMp3s: findMp3s, guessCatno: guessCatno,
     parseDeejaySearch: parseDeejaySearch, deejaySearchUrl: deejaySearchUrl, youtubeId: youtubeId,
