@@ -32,6 +32,7 @@ Già spuntati = quelli arrivati/pagati nel tracker. Togli quello che manca; spun
 <div class="bar">
  <button onclick="save()">Salva</button>
  <button class="main" onclick="addToDiscogs()">Aggiungi a Discogs</button>
+ <button onclick="makeLabels()" title="Genera il PDF delle etichette sul Mac (serve labels_server.py acceso)">Etichette</button>
 </div>
 <pre id="log" style="display:none"></pre>
 
@@ -164,6 +165,17 @@ function goTo(view) { gs("arr_url").then(u => { window.top.location.href = u + (
 async function lookAll() { for (let i = 0; i < rows.length; i++) { try { await lookup(i); } catch (e) { break; } } }
 </script>
 <script>
+</script>
+<script>
+var LABELS = "http://127.0.0.1:8766";
+function makeLabels() {
+  var todo = rows.filter(function (r) { return r.include && r.discogs_id; });
+  if (!todo.length) { say("Spunta almeno una riga con la release scelta (e aggiungila a Discogs prima)."); return; }
+  var ids = todo.map(function (r) { return String(r.discogs_id).replace(/\D/g, ""); }).join(",");
+  var url = LABELS + "/make?ids=" + ids;
+  var w = window.open(url, "_blank");
+  say(w ? "Si è aperta la scheda del servizio etichette: premi «Genera»." : "Scheda bloccata: apri " + url + " (servizio acceso sul Mac? cd ~/Documents/labels/arrivals && .venv/bin/python labels_server.py)");
+}
 </script>
 <script>
 window.addEventListener("error", e => say("Errore: " + e.message));
