@@ -1,0 +1,12 @@
+# dependencies and local env
+node_modules/
+.env
+.env.*
+
+# macOS / editors
+.DS_Store
+.vscode/
+.idea/
+
+# Claude Code local-only files
+.claude/settings.local.json
