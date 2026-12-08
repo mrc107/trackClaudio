@@ -10,3 +10,6 @@ node_modules/
 
 # Claude Code local-only files
 .claude/settings.local.json
+
+# timestamped backups made by helper scripts
+*.bak_*
