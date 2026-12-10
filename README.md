@@ -97,7 +97,7 @@ Deploy changes:
 ```sh
 node --test            # must pass
 clasp push             # the trigger runs the latest pushed code from this moment
-clasp deployments      # find the web-app deployment (not @HEAD)
+clasp deployments      # check that the web-app ID recorded in CLAUDE.md is listed
 clasp deploy -i <deploymentId> -d "what changed"
 ```
 

@@ -14,6 +14,7 @@ Bound to the "Ultrasuoni tracker" Google Sheet. clasp links this folder to the s
 1. Branch from `master`, change, `node --test`, open a PR. Marco reviews and merges.
 2. After merge: `/deploy-tracker` (or `clasp push` then `clasp deploy -i <deploymentId> -d "…"`).
    Always `-i`: a plain `clasp deploy` makes a new deployment with a new URL.
+   Web-app deployment ID: `AKfycbwVvPjJ7B7nYQiN4-gabVhafaygwxbD5vVEurJSV1xBW6JKjyUqEDaf7F4jPiBmygLH`.
 3. `.claspignore` keeps `.claude/`, `tests/`, docs and `.mcp.json` out of Apps Script.
 
 ## Rules
