@@ -11,7 +11,9 @@ Bound to the "Ultrasuoni tracker" Google Sheet. clasp links this folder to the s
 | `tests/` | Node tests for `Parse.js` |
 
 ## Workflow
-1. Branch from `master`, change, `node --test`, open a PR. Marco reviews and merges.
+1. Solo project, keep admin light. Docs and small safe fixes: `node --test`, commit straight to `master`, push.
+   Use a branch + PR only for changes that could break the live app or touch Gmail/Sheet/Discogs writes.
+   Open an issue only for bugs and features worth remembering, not for chores.
 2. After merge: `/deploy-tracker` (or `clasp push` then `clasp deploy -i <deploymentId> -d "…"`).
    Always `-i`: a plain `clasp deploy` makes a new deployment with a new URL.
    Web-app deployment ID: `AKfycbwVvPjJ7B7nYQiN4-gabVhafaygwxbD5vVEurJSV1xBW6JKjyUqEDaf7F4jPiBmygLH`.
