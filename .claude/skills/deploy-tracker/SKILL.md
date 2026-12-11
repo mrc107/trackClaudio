@@ -15,6 +15,12 @@ Run from the repo root. Stop at the first failure and show it.
    If there is more than one, ask which. Remember the ID in `CLAUDE.md` once Marco confirms it.
 5. `clasp deploy -i <deploymentId> -d "<one-line summary of the change>"`. This makes a new version
    on the same deployment, so the web-app URL (and `?view=arrivi`) does not change.
-6. Report the new version number and the commit it came from (`git rev-parse --short HEAD`).
+6. Tag the deployed commit so there is a known-good point to roll back to:
+   - Only if step 2 showed a clean tree and the current commit is already on `origin` (`git status -sb` shows no `ahead`). Otherwise skip the tag and say why: it would not match what was deployed.
+   - `git tag deploy-$(date +%Y%m%d-%H%M)` then `git push origin <that tag>`.
+   - Never move or overwrite an existing tag. If the name already exists, wait a minute and use a new one.
+7. Report the new version number, the commit it came from (`git rev-parse --short HEAD`) and the tag name.
+
+To roll back: `git checkout <tag>`, then run this skill again from that commit.
 
 Never use `clasp deploy` without `-i`: that creates a second deployment with a new URL.
