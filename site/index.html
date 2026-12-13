@@ -1,7 +1,6 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
-<base target="_top">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ultrasuoni inbox</title>
@@ -72,25 +71,28 @@ a.t{color:var(--ink);text-decoration:none;display:block}a.t:hover{text-decoratio
 .trow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .trow .meta{margin-top:2px}.tot{display:grid;grid-template-columns:7em 5em 5em 5em minmax(0,1fr);gap:8px;font:500 13px 'Archivo Narrow','Arial Narrow',sans-serif;padding:8px 12px;border-bottom:1px solid var(--line)}
 .tot b{color:var(--ink)}.bad{color:var(--acc)}
+.cmp{margin-top:4px;font:500 12px 'Archivo Narrow','Arial Narrow',sans-serif;color:var(--mute)}.cmp summary{cursor:pointer}.cmp a{margin-right:12px}
 .keys{color:var(--mute);font:500 12px 'Archivo Narrow','Arial Narrow',sans-serif;padding:16px max(3vw,12px)}
 @media(max-width:720px){
   .card{grid-template-columns:56px minmax(0,1fr)}.cover{width:56px;height:56px}
   .acts{grid-column:1/-1}.acts .btn{flex:1}
   .deck{grid-template-columns:minmax(0,1fr) auto}.deck .info{grid-column:1/-1}.pitch{grid-column:1/-1}
 }
+@media(max-width:720px){header{transition:transform .2s ease}header.hide{transform:translateY(-100%)}}
 @media(prefers-reduced-motion:no-preference){.card{transition:border-color .15s}}
+@media(prefers-reduced-motion:reduce){header{transition:none}}
 </style>
 </head>
 <body>
 <header>
   <div class="top">
-    <h1>Ultrasuoni</h1><div class="views" role="tablist"><button class="chip" id="vInbox" aria-pressed="true">Inbox</button><button class="chip" id="vTracker" aria-pressed="false">Tracker</button><button class="chip" id="vArrivi" aria-pressed="false" onclick="google.script.run.withSuccessHandler(u => window.top.location.href = u + '?view=arrivi').arr_url()">Arrivi</button></div><span class="count" id="count">loading…</span><span class="grow"></span>
-    <input type="search" id="q" placeholder="Cerca artista, label, catno" aria-label="Search">
+    <h1>Ultrasuoni</h1><div class="views" role="tablist"><button class="chip" id="vInbox" aria-pressed="true">📥 Inbox</button><button class="chip" id="vTracker" aria-pressed="false">📋 Tracker</button><a class="chip" href="arrivals.html" aria-pressed="false">📦 Arrivals</a><a class="chip" href="totals.html" aria-pressed="false">🧾 Weekly totals</a></div><span class="count" id="count">loading…</span><span class="grow"></span>
+    <input type="search" id="q" placeholder="Search artist, label, catno" aria-label="Search">
   </div>
   <div class="chips" id="chips" role="toolbar" aria-label="Filters"></div>
 </header>
-<main id="list"><p class="empty">Carico il crate…</p></main>
-<p class="keys">J/K card · Invio apri · Spazio play · ←/→ ±5s · ↑/↓ traccia · +/− pitch 0.1% · 0 reset · O ordina · W wishlist · S skip · U annulla</p>
+<main id="list"><p class="empty">Loading the crate…</p></main>
+<p class="keys">J/K card · Enter open · Space play · ←/→ ±5s · ↑/↓ track · +/− pitch 0.1% · 0 reset · O order · W wishlist · S skip · U undo</p>
 
 <div class="deck" aria-label="Player">
   <div class="tp">
@@ -99,7 +101,7 @@ a.t{color:var(--ink);text-decoration:none;display:block}a.t:hover{text-decoratio
     <button class="round" id="next" aria-label="Next track">⏭</button>
   </div>
   <div class="info">
-    <div class="now" id="now">Nessuna traccia</div>
+    <div class="now" id="now">No track</div>
     <div class="scrub"><span id="cur">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Seek"><span id="dur">0:00</span></div>
     <div class="sub" id="srcinfo"></div>
   </div>
@@ -111,19 +113,33 @@ a.t{color:var(--ink);text-decoration:none;display:block}a.t:hover{text-decoratio
       <button class="mini" id="range16" aria-pressed="false">±16</button>
       <button class="mini" id="keylock" aria-pressed="false">Key lock</button>
       <button class="mini" id="reset">Reset</button>
-      <button class="mini" id="sendmode" aria-pressed="false" title="Ordina: create a draft or send directly">Draft</button>
+      <button class="mini" id="sendmode" aria-pressed="false" title="Order: create a draft or send directly">Draft</button>
     </div>
   </div>
 </div>
-<div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="undo">Annulla</button></div>
+<div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="undo">Undo</button></div>
+<script src="config.js"></script>
+<script src="api.js"></script>
 <audio id="au" preload="none"></audio>
+<script>
+(function () {
+  var h = document.querySelector('header'), last = 0;
+  addEventListener('scroll', function () {
+    var y = Math.max(0, scrollY), d = y - last;
+    if (y <= h.offsetHeight || d < -4) h.classList.remove('hide');
+    else if (d > 4) h.classList.add('hide');
+    last = y;
+  }, { passive: true });
+  document.getElementById('q').addEventListener('focus', function () { h.classList.remove('hide'); });
+})();
+</script>
 
 <script>
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeUrl = u => /^https:\/\//.test(String(u || '')) ? String(u) : '';
-const gs = (fn, ...a) => new Promise((ok, ko) => google.script.run.withSuccessHandler(ok).withFailureHandler(ko)[fn](...a));
+// gs() comes from api.js
 const fmt = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
 const au = $('au');
 
@@ -134,23 +150,24 @@ try { filter = localStorage.getItem('us_filter') || 'open'; } catch (e) {}
 
 function load() {
   gs('api_list').then(d => { cards = d.cards; sendOrders = d.sendOrders; paintSend(); chips(); render(); })
-    .catch(e => { $('list').innerHTML = '<p class="empty">Errore: ' + esc(e.message) + '</p>'; });
+    .catch(e => { $('list').innerHTML = '<p class="empty">Error: ' + esc(e.message) + '</p>'; });
 }
 
 function chips() {
   const open = cards.filter(c => c.status === 'open');
   const genres = {};
   open.forEach(c => String(c.genres || '').split(' / ').filter(Boolean).forEach(g => genres[g] = (genres[g] || 0) + 1));
-  const defs = [['open', 'Da ascoltare', open.length], ['personal', 'x Marco', open.filter(c => c.personal).length],
-    ['deejay', 'deejay.de', open.filter(c => c.hasDeejay).length]]
+  const defs = [['open', '🎧 To listen', open.length], ['personal', '⭐ Tip', open.filter(c => c.personal).length],
+    ['bin', '🗑 Bin', cards.filter(c => c.status === 'skipped').length], ['deejay', '🏷 deejay.de', open.filter(c => c.hasDeejay).length]]
     .concat(Object.keys(genres).sort((a, b) => genres[b] - genres[a]).map(g => ['g:' + g, g, genres[g]]))
-    .concat([['wishlist', 'Wishlist', cards.filter(c => c.status === 'wishlist').length], ['done', 'Fatti', cards.filter(c => c.status === 'ordered' || c.status === 'skipped').length]]);
+    .concat([['wishlist', '💛 Wishlist', cards.filter(c => c.status === 'wishlist').length], ['done', '✅ Done', cards.filter(c => c.status === 'ordered').length]]);
   $('chips').innerHTML = defs.map(([k, l, n]) => `<button class="chip" data-f="${esc(k)}" aria-pressed="${k === filter}">${esc(l)} ${n}</button>`).join('');
 }
 
 function match(c) {
   if (filter === 'wishlist') return c.status === 'wishlist';
-  if (filter === 'done') return c.status === 'ordered' || c.status === 'skipped';
+  if (filter === 'done') return c.status === 'ordered';
+  if (filter === 'bin') return c.status === 'skipped';
   if (c.status !== 'open') return false;
   if (filter === 'personal') return c.personal;
   if (filter === 'deejay') return c.hasDeejay;
@@ -162,20 +179,20 @@ function render() {
   const qq = q.toLowerCase();
   view = cards.filter(match).filter(c => !qq || [c.title, c.context, c.catno, c.genres, c.host].join(' ').toLowerCase().includes(qq))
     .sort((a, b) => (b.priority - a.priority) || (b.personal - a.personal) || String(b.received).localeCompare(String(a.received)));
-  $('count').textContent = cards.filter(c => c.status === 'open').length + ' da ascoltare · ' + cards.filter(c => c.status === 'wishlist').length + ' in wishlist';
-  if (!view.length) { $('list').innerHTML = '<p class="empty">Niente qui. Il sync gira ogni 30 minuti.</p>'; sel = -1; return; }
+  $('count').textContent = cards.filter(c => c.status === 'open').length + ' to listen · ' + cards.filter(c => c.status === 'wishlist').length + ' in wishlist';
+  if (!view.length) { $('list').innerHTML = '<p class="empty">Nothing here. Sync runs every 30 minutes.</p>'; sel = -1; return; }
   $('list').innerHTML = view.map((c, i) => {
-    const d = c.received ? new Date(c.received).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) : '';
+    const d = c.received ? new Date(c.received).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
     const img = safeUrl(c.image);
     return `<article class="card ${c.status === 'ordered' || c.status === 'skipped' ? 'done' : ''}" tabindex="0" data-i="${i}">
       ${img ? `<img class="cover" src="${esc(img)}" alt="" loading="lazy">` : '<div class="cover"></div>'}
-      <div><a class="t" href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener" title="Apri ${esc(c.host)}">${esc(c.title)}</a><div class="ctx">${esc(c.context && c.context !== c.title ? c.context : c.subject)}</div>
-        <div class="meta">${c.personal ? '<span class="tag p">x Marco</span>' : ''}${c.hasDeejay ? '<span class="tag dj">deejay.de</span>' : ''}
+      <div><a class="t" href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener" title="Open ${esc(c.host)}">${esc(c.title)}</a><div class="ctx">${esc(c.context && c.context !== c.title ? c.context : c.subject)}</div>
+        <div class="meta">${c.personal ? '<span class="tag p">Tip</span>' : ''}${c.hasDeejay ? '<span class="tag dj">deejay.de</span>' : ''}
         ${c.catno ? `<span class="tag">${esc(c.catno)}</span>` : ''}${String(c.genres || '').split(' / ').filter(Boolean).map(g => `<span class="tag">${esc(g)}</span>`).join('')}
         ${c.price ? `<span class="tag price" title="${esc(c.price_src)}">${esc(money(c.price, c.currency))}</span>` : ''}<a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">${esc(c.host)} ↗</a><span>${esc(d)}</span>${c.status !== 'open' ? `<span>· ${esc(c.status)}</span>` : ''}</div></div>
       <div class="acts">${c.status === 'ordered' || c.status === 'skipped'
-        ? `<button class="btn" data-a="reopen">Riapri</button>`
-        : `<button class="btn o" data-a="order">Ordina</button><button class="btn w" data-a="wishlist" aria-pressed="${c.status === 'wishlist'}">Wishlist</button><button class="btn" data-a="skip">Skip</button>`}</div>
+        ? `<button class="btn" data-a="reopen">Reopen</button>`
+        : `<button class="btn o" data-a="order">Order</button><button class="btn w" data-a="wishlist" aria-pressed="${c.status === 'wishlist'}">Wishlist</button><button class="btn" data-a="skip">Skip</button>`}</div>
       <div class="detail" id="d${i}"></div></article>`;
   }).join('');
   if (sel >= view.length) sel = view.length - 1;
@@ -193,15 +210,15 @@ function select(i, focus = true) {
 }
 
 function detail(c, box) {
-  const links = `<div class="links"><a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">Pagina originale ↗</a>
+  const links = `<div class="links"><a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">Original page ↗</a>
     ${safeUrl(c.deejay_url) ? `<a href="${esc(c.deejay_url)}" target="_blank" rel="noopener">deejay.de ↗</a>` : ''}
     ${/^[0-9a-f]+$/.test(c.msg_id || '') ? `<a href="https://mail.google.com/mail/u/0/#all/${c.msg_id}" target="_blank" rel="noopener">Email ↗</a>` : ''}
     ${c.notes ? `<span>${esc(c.notes)}</span>` : ''}</div>`;
   if (sources[c.id]) return paintSources(c, box, links);
   box.innerHTML = '<div class="sub">Cerco le preview…</div>' + links;
-  gs('api_sources', c.id).then(s => { if (s.some(x => x.probe)) box.innerHTML = '<div class="sub">Controllo quali preview esistono…</div>' + links; return probeSources(s); })
+  gs('api_sources', c.id).then(s => { if (s.some(x => x.probe)) box.innerHTML = '<div class="sub">Checking which previews exist…</div>' + links; return probeSources(s); })
     .then(s => { sources[c.id] = s; if (view[sel] && view[sel].id === c.id) paintSources(c, box, links); })
-    .catch(e => { box.innerHTML = '<div class="sub">Nessuna preview: ' + esc(e.message) + '</div>' + links; });
+    .catch(e => { box.innerHTML = '<div class="sub">No preview: ' + esc(e.message) + '</div>' + links; });
 }
 
 const probeOne = u => new Promise(r => { const a = new Audio(); let done = false; const fin = ok => { if (!done) { done = true; a.src = ''; r(ok); } };
@@ -214,15 +231,19 @@ async function probeSources(list) {
   }
   return list.filter(s => s.embed || (s.tracks && s.tracks.length));
 }
+const BLOCKED = /(^|\.)(juno\.co\.uk|wordandsound\.net)$/;
+const hostOfUrl = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+const blockedNote = c => BLOCKED.test(String(c.host || '').replace(/^www\./, '')) ? `<div class="links" style="margin:0 0 8px"><a class="btn" href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">▶ Listen on ${esc(c.host)} ↗</a><span class="sub">${esc(c.host)} only plays its clips on its own site (bot check), so they can't play here.</span></div>` : '';
 function paintSources(c, box, links) {
   const s = sources[c.id];
-  if (!s.length) { box.innerHTML = '<div class="sub">Nessuna preview trovata: apri la pagina originale.</div>' + links; return; }
+  if (!s.length) { box.innerHTML = blockedNote(c) + '<div class="sub">No preview found: open the original page.</div>' + links; return; }
   const k = box.dataset.src ? +box.dataset.src : 0, cur = s[Math.min(k, s.length - 1)];
   const tabs = s.length > 1 ? `<div class="srcs">${s.map((x, j) => `<button class="mini" data-src="${j}" aria-pressed="${j === k}">${esc(x.src)}</button>`).join('')}</div>` : `<div class="srcs"><span class="mini" aria-pressed="true">${esc(cur.src)}</span></div>`;
   const body = cur.embed
-    ? `<iframe src="${esc(safeUrl(cur.embed))}" height="${cur.src === 'youtube' ? 220 : 166}" allow="autoplay; encrypted-media"></iframe><div class="sub">Pitch non disponibile sui player incorporati.</div>`
+    ? `<iframe src="${esc(safeUrl(cur.embed))}" height="${/^youtube/.test(cur.src) ? 220 : 166}" allow="autoplay; encrypted-media"></iframe><div class="sub">Pitch is not available on embedded players.</div>`
     : `<div class="tracks">${cur.tracks.map((t, j) => `<div class="trk" data-t="${j}"><b>${esc(t.title && t.title.length < 6 ? t.title : String(j + 1))}</b><span>${esc(t.title && t.title.length >= 6 ? t.title : '')}</span><span class="grow"></span><span class="sub">${t.dur ? fmt(t.dur) : ''}</span></div>`).join('')}</div>`;
-  box.innerHTML = tabs + body + links;
+  const guess = cur.guess ? `<div class="sub" style="color:var(--wish)">Guessed from the title, check it is the right record: ${esc(cur.matched)} · <a href="${esc(safeUrl(cur.discogs))}" target="_blank" rel="noopener">Discogs ↗</a></div>` : '';
+  box.innerHTML = blockedNote(c) + tabs + guess + body + links;
   box.querySelectorAll('[data-src]').forEach(b => b.onclick = e => { e.stopPropagation(); box.dataset.src = b.dataset.src; paintSources(c, box, links); });
   box.querySelectorAll('.trk').forEach(r => r.onclick = e => { e.stopPropagation(); playQueue(c, cur, +r.dataset.t); });
 }
@@ -240,8 +261,8 @@ function start(proxied) {
 }
 au.onerror = () => {
   const t = queue[qi]; if (!t || au.src.startsWith('data:')) return;
-  $('srcinfo').textContent = 'Store blocca il player, passo dal proxy…';
-  gs('api_audio', t.mp3).then(d => start(d)).catch(e => { $('srcinfo').textContent = 'Audio non disponibile: ' + e.message; });
+  $('srcinfo').textContent = 'The store blocks the player, trying the proxy…';
+  gs('api_audio', t.mp3).then(d => start(d)).catch(e => { $('srcinfo').textContent = 'Audio unavailable: ' + (BLOCKED.test(hostOfUrl(t.mp3)) ? hostOfUrl(t.mp3) + ' only plays its clips on its own site (bot check): use "Original page"' : e.message); });
 };
 au.onplay = () => { $('play').textContent = '⏸'; $('play').setAttribute('aria-label', 'Pause'); };
 au.onpause = () => { $('play').textContent = '▶'; $('play').setAttribute('aria-label', 'Play'); };
@@ -266,14 +287,14 @@ $('range16').onclick = e => { const on = e.target.getAttribute('aria-pressed') !
 $('keylock').onclick = e => { e.target.setAttribute('aria-pressed', e.target.getAttribute('aria-pressed') !== 'true'); applyKeylock(); };
 applyKeylock();
 
-function paintSend() { $('sendmode').textContent = sendOrders ? 'Invio diretto' : 'Bozza'; $('sendmode').setAttribute('aria-pressed', sendOrders); }
+function paintSend() { $('sendmode').textContent = sendOrders ? 'Send directly' : 'Draft'; $('sendmode').setAttribute('aria-pressed', sendOrders); }
 $('sendmode').onclick = () => {
   const want = !sendOrders;
-  if (want && !confirmBox('Con "Invio diretto" Ordina manda subito la mail a Claudio. Attivare?')) return;
+  if (want && !confirmBox('With "Send directly", Order emails Claudio immediately. Turn on?')) return;
   gs('api_setSend', want).then(v => { sendOrders = v; paintSend(); });
 };
 let armed = 0;
-function confirmBox(msg) { if (Date.now() - armed < 4000) return true; armed = Date.now(); toast(msg + ' Ripremi per confermare.', false); return false; }
+function confirmBox(msg) { if (Date.now() - armed < 4000) return true; armed = Date.now(); toast(msg + ' Press again to confirm.', false); return false; }
 
 /* actions */
 function act(i, a) {
@@ -284,40 +305,41 @@ function act(i, a) {
   lastAct = { id: c.id, prev };
   render(); chips(); if (sel >= 0) select(Math.min(i, view.length - 1));
   gs('api_act', c.id, action).then(r => {
-    const parts = [a === 'order' ? (r.sent ? 'Ordine inviato' : 'Bozza "ordino" creata') : a === 'skip' ? 'Saltato' : a === 'reopen' ? 'Riaperto' : 'Wishlist aggiornata'];
-    if (r.archived.length) parts.push('archiviata: ' + r.archived.join(', '));
-    if (r.unarchived && r.unarchived.length) parts.push('rimessa in inbox: ' + r.unarchived.join(', '));
+    const parts = [a === 'order' ? (r.sent ? 'Order sent' : '"ordino" draft created') : a === 'skip' ? 'Skipped' : a === 'reopen' ? 'Reopened' : 'Wishlist updated'];
+    if (r.archived.length) parts.push('archived: ' + r.archived.join(', '));
+    if (r.unarchived && r.unarchived.length) parts.push('moved back to inbox: ' + r.unarchived.join(', '));
     toast(parts.join(' · '), a !== 'reopen');
-  }).catch(e => { c.status = prev; render(); chips(); toast('Errore: ' + e.message, false); });
+  }).catch(e => { c.status = prev; render(); chips(); toast('Error: ' + e.message, false); });
 }
 function undo() {
   if (!lastAct) return;
   const c = cards.find(x => x.id === lastAct.id); lastAct = null; if (!c) return;
   c.status = 'open'; render(); chips();
-  gs('api_act', c.id, 'reopen').then(r => toast('Annullato' + (r.draftDeleted ? ' · bozza eliminata' : '') + (r.unarchived.length ? ' · email rimessa in inbox' : ''), false));
+  gs('api_act', c.id, 'reopen').then(r => toast('Undone' + (r.draftDeleted ? ' · draft deleted' : '') + (r.unarchived.length ? ' · email moved back to inbox' : ''), false));
 }
 let tt;
 function toast(m, canUndo) { $('tmsg').textContent = m; $('undo').style.display = canUndo ? '' : 'none'; $('toast').style.display = 'flex'; clearTimeout(tt); tt = setTimeout(() => $('toast').style.display = 'none', 6000); }
 $('undo').onclick = undo;
 
 /* tracker view */
-const TNEXT = { ordered: ['arrived', 'Arrivato'], arrived: ['paid', 'Pagato'], paid: ['collected', 'In collezione'] };
-const TLABEL = { ordered: 'In arrivo', arrived: 'Arrivati', paid: 'Pagati', collected: 'In collezione', wishlist: 'Wishlist' };
+const TNEXT = { ordered: ['arrived', 'Arrived'], arrived: ['paid', 'Paid'], paid: ['collected', 'In collection'] };
+const TICON = { ordered: '🚚', arrived: '📬', paid: '💶', collected: '💿' };
+const TLABEL = { ordered: 'Incoming', arrived: 'Arrived', paid: 'Paid', collected: 'In collection', wishlist: 'Wishlist' };
 function setMode(m) {
   mode = m; $('vInbox').setAttribute('aria-pressed', m === 'inbox'); $('vTracker').setAttribute('aria-pressed', m === 'tracker');
   document.querySelector('.keys').style.display = m === 'inbox' ? '' : 'none';
   if (m === 'inbox') { chips(); render(); return; }
-  if (!tracker) { $('list').innerHTML = '<p class="empty">Carico il tracker…</p>'; gs('api_tracker').then(d => { tracker = d; renderTracker(); }).catch(e => { $('list').innerHTML = '<p class="empty">Errore: ' + esc(e.message) + '</p>'; }); }
+  if (!tracker) { $('list').innerHTML = '<p class="empty">Loading the tracker…</p>'; gs('api_tracker').then(d => { tracker = d; renderTracker(); }).catch(e => { $('list').innerHTML = '<p class="empty">Error: ' + esc(e.message) + '</p>'; }); }
   else renderTracker();
 }
 function storeLink(r) { return [r.bandcamp, r.clone, r.soundcloud, r.youtube].concat(String(r.other_links || '').split(/\s+/)).map(safeUrl).find(Boolean) || ''; }
 function renderTracker() {
   const rel = tracker.releases, cnt = k => rel.filter(r => r.status === k).length;
-  const defs = ['ordered', 'arrived', 'paid', 'collected'].map(k => [k, TLABEL[k], cnt(k)]).concat([['totali', 'Totali', tracker.totali.length]]);
+  const defs = ['ordered', 'arrived', 'paid', 'collected'].map(k => [k, TICON[k] + ' ' + TLABEL[k], cnt(k)]).concat([['totali', '🧾 Totals', tracker.totali.length]]);
   $('chips').innerHTML = defs.map(([k, l, n]) => `<button class="chip" data-t="${k}" aria-pressed="${k === tfilter}">${esc(l)} ${n}</button>`).join('');
-  $('count').textContent = cnt('ordered') + ' in arrivo · ' + cnt('arrived') + ' da pagare';
+  $('count').textContent = cnt('ordered') + ' incoming · ' + cnt('arrived') + ' to pay';
   if (tfilter === 'totali') {
-    $('list').innerHTML = '<div class="tot"><b>Data</b><b>TOT</b><b>Special</b><b>Diff</b><b>Non abbinati</b></div>' + tracker.totali.map(t => {
+    $('list').innerHTML = '<div class="tot"><b>Date</b><b>TOT</b><b>Special</b><b>Diff</b><b>Unmatched</b></div>' + tracker.totali.map(t => {
       const d = Math.abs(parseFloat(t.diff_vs_tot) || 0);
       return `<div class="tot"><a href="${esc(safeUrl(t.link))}" target="_blank" rel="noopener">${esc(String(t.date).slice(0, 10))} ↗</a><span>€${esc(t.total_stated)}</span><span>${t.special_total ? '€' + esc(t.special_total) : ''}</span><span class="${d >= 1 ? 'bad' : ''}">${esc(t.diff_vs_tot)}</span><span>${esc(t.unmatched)}</span></div>`;
     }).join('');
@@ -326,19 +348,31 @@ function renderTracker() {
   const qq = q.toLowerCase();
   const rows = rel.filter(r => r.status === tfilter).filter(r => !qq || [r.artist, r.title, r.catno, r.label, r.notes].join(' ').toLowerCase().includes(qq))
     .sort((a, b) => String(b.order_date || b.arrived_date).localeCompare(String(a.order_date || a.arrived_date)));
-  if (!rows.length) { $('list').innerHTML = '<p class="empty">Niente qui.</p>'; return; }
-  $('list').innerHTML = rows.map(r => {
+  if (!rows.length) { $('list').innerHTML = '<p class="empty">Nothing here.</p>'; return; }
+  const bar = tfilter === 'ordered' ? `<div class="meta"><button class="btn" id="refAll">↻ Read price & release date from the store pages (${rows.length})</button></div>` : '';
+  $('list').innerHTML = bar + rows.map(r => {
     const name = [r.artist, r.title].filter(Boolean).join(' – '), sl = storeLink(r), nx = TNEXT[r.status];
-    const price = r.price_charged ? '€' + r.price_charged + ' pagato a Claudio' : r.price ? '€' + r.price : '';
+    const pp = v => { const m = String(v || '').match(/^([\d.]+)\s*([A-Z]{3})?/); return m ? money(m[1], m[2] || 'EUR') : ''; };
+    const price = r.price_charged ? '€' + r.price_charged + ' paid to Claudio' : r.price ? pp(r.price) + (r.best_price ? ' (' + pp(r.best_price) + ' · ' + esc(r.best_shop) + ')' : '') : '';
+    const exp = r.status === 'ordered' ? (r.expected_arrival || r.release_date) : '';
+    const cq = encodeURIComponent(r.catno || name);
+    const cmp = r.status === 'ordered' ? `<details class="cmp"><summary>compare prices</summary>${[['deejay.de', 'deejay.de'], ['Juno', 'juno.co.uk'], ['Decks', 'decks.de'], ['Redeye', 'redeyerecords.co.uk'], ['Yoyaku', 'yoyaku.io'], ['Clone', 'clone.nl'], ['Boomkat', 'boomkat.com']].map(([n, d]) => `<a href="https://www.google.com/search?q=${encodeURIComponent('site:' + d + ' ')}${cq}" target="_blank" rel="noopener">${n}</a>`).join('')}</details>` : '';
     const day = x => x ? String(x).slice(0, 10) : '';
     return `<div class="trow"><div>${sl ? `<a class="t" href="${esc(sl)}" target="_blank" rel="noopener">${esc(name)}</a>` : `<div class="t">${esc(name)}</div>`}
-      <div class="meta">${r.catno ? `<span class="tag">${esc(r.catno)}</span>` : ''}${r.label ? `<span>${esc(r.label)}</span>` : ''}${price ? `<span class="tag price">${esc(price)}</span>` : ''}
-      ${r.order_date ? `<span>ordinato ${esc(day(r.order_date))}</span>` : ''}${r.arrived_date ? `<span>arrivato ${esc(day(r.arrived_date))}</span>` : ''}
+      <div class="meta">${r.catno ? `<span class="tag">${esc(r.catno)}</span>` : ''}${r.label ? `<span>${esc(r.label)}</span>` : ''}${price ? `<span class="tag price">${r.price_charged ? esc(price) : price}</span>` : ''}${exp ? `<span>expected ${esc(day(exp))}</span>` : ''}
+      ${r.order_date ? `<span>ordered ${esc(day(r.order_date))}</span>` : ''}${r.arrived_date ? `<span>arrived ${esc(day(r.arrived_date))}</span>` : ''}
       ${safeUrl(r.discogs) ? `<a href="${esc(r.discogs)}" target="_blank" rel="noopener">Discogs ↗</a>` : ''}
-      ${safeUrl(r.order_link) ? `<a href="${esc(r.order_link)}" target="_blank" rel="noopener">Ordine ↗</a>` : safeUrl(r.promo_link) ? `<a href="${esc(r.promo_link)}" target="_blank" rel="noopener">Promo ↗</a>` : ''}
-      ${r.notes ? `<span>${esc(r.notes)}</span>` : ''}</div></div>
-      <div class="acts">${nx ? `<button class="btn" data-row="${esc(r.row)}" data-key="${esc(r.key)}" data-next="${nx[0]}">${esc(nx[1])}</button>` : ''}</div></div>`;
+      ${safeUrl(r.order_link) ? `<a href="${esc(r.order_link)}" target="_blank" rel="noopener">Order ↗</a>` : safeUrl(r.promo_link) ? `<a href="${esc(r.promo_link)}" target="_blank" rel="noopener">Promo ↗</a>` : ''}
+      ${r.notes ? `<span>${esc(r.notes)}</span>` : ''}</div>${cmp}</div>
+      <div class="acts">${r.status === 'ordered' ? `<button class="btn" data-refresh="${esc(r.row)}" data-key="${esc(r.key)}" title="Read price and release date from the store page">↻</button>` : ''}${nx ? `<button class="btn" data-row="${esc(r.row)}" data-key="${esc(r.key)}" data-next="${nx[0]}">${esc(nx[1])}</button>` : ''}</div></div>`;
   }).join('');
+}
+async function refreshRow(row, key) {
+  const r = tracker.releases.find(x => String(x.row) === String(row)); if (!r) return;
+  const out = await gs('api_refreshRelease', +row, key);
+  ['price', 'release_date', 'expected_arrival', 'best_price', 'best_shop'].forEach(k => r[k] = out[k]);
+  renderTracker();
+  return out;
 }
 $('vInbox').onclick = () => setMode('inbox');
 $('vTracker').onclick = () => setMode('tracker');
@@ -348,13 +382,20 @@ $('chips').addEventListener('click', e => { const b = e.target.closest('[data-t]
 $('chips').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; filter = b.dataset.f; try { localStorage.setItem('us_filter', filter); } catch (x) {} sel = -1; chips(); render(); };
 $('q').oninput = e => { q = e.target.value; sel = -1; mode === 'inbox' ? render() : renderTracker(); };
 $('list').onclick = e => {
+  const rf = e.target.closest('[data-refresh]');
+  if (rf) { rf.disabled = true; rf.textContent = '…'; refreshRow(rf.dataset.refresh, rf.dataset.key).then(o => toast(o.notes.length ? o.notes.join(' · ') : 'Updated', false)).catch(err => { renderTracker(); toast('Error: ' + err.message, false); }); return; }
+  if (e.target.closest('#refAll')) {
+    const todo = tracker.releases.filter(r => r.status === 'ordered'); let n = 0;
+    (async () => { for (const r of todo) { toast('Reading store pages… ' + (++n) + '/' + todo.length, false); try { await refreshRow(r.row, r.key); } catch (err) { toast('Error: ' + err.message, false); return; } } toast('Done: ' + todo.length + ' records checked', false); })();
+    return;
+  }
   const tb = e.target.closest('[data-next]');
   if (tb) {
     const r = tracker.releases.find(x => String(x.row) === tb.dataset.row), prev = r.status;
     r.status = tb.dataset.next; renderTracker();
     gs('api_setReleaseStatus', +tb.dataset.row, tb.dataset.key, tb.dataset.next)
       .then(() => toast(r.artist + ' – ' + r.title + ': ' + TLABEL[r.status], false))
-      .catch(err => { r.status = prev; renderTracker(); toast('Errore: ' + err.message, false); });
+      .catch(err => { r.status = prev; renderTracker(); toast('Error: ' + err.message, false); });
     return;
   }
   const card = e.target.closest('.card'); if (!card) return;

@@ -47,6 +47,7 @@ function onOpen() {
     .addItem('Sync now', 'syncInbox')
     .addItem('Re-resolve previews (all open)', 'reresolveOpen')
     .addItem('Setup / reinstall trigger', 'setupInbox')
+    .addItem('Create API key', 'apiCreateKey')
     .addToUi();
   arrMenu_();
 }
@@ -89,7 +90,7 @@ function ingest_(db, t0) {
           context: P.contextFor(own, u), catno: P.guessCatno([P.contextFor(own, u), u]), genres: genres,
           personal: personal ? 'yes' : '', priority: priority, thread_ids: t.getId(), msg_id: m.getId(),
           received: m.getDate(), subject: m.getSubject(),
-          notes: orderedLinks[id] ? 'ordinato via email: ' + orderedLinks[id] : orderedThreads[t.getId()] ? 'hai già risposto "ordino" in questo thread' : '',
+          notes: orderedLinks[id] ? 'ordered via email: ' + orderedLinks[id] : orderedThreads[t.getId()] ? 'you already replied "ordino" in this thread' : '',
         });
       });
     });
@@ -97,7 +98,7 @@ function ingest_(db, t0) {
   db.rows().forEach(function (r) {
     // orders sent from a new thread (changed subject) or by email elsewhere: close cards that are still open
     if ((r.status === OPEN || r.status === 'wishlist') && orderedLinks[r.id]) {
-      r.status = 'ordered'; r.decided_at = new Date(); r.notes = 'ordinato via email: ' + orderedLinks[r.id]; db.touch(r.id);
+      r.status = 'ordered'; r.decided_at = new Date(); r.notes = 'ordered via email: ' + orderedLinks[r.id]; db.touch(r.id);
     }
     // Clone snippets saved before the Dec 2026 fix were cut at the space (".../85775/1", a 404): resolve again
     if (r.resolved_at && /clone\.nl\/platen\/mp3\/\d+\/\d+\s*(\n|$)/.test(String(r.mp3s || ''))) { r.resolved_at = ''; db.touch(r.id); }
@@ -216,10 +217,9 @@ function diagFetch() {
 
 /* ============================== web app ============================== */
 
-function doGet(e) {
-  if (e && e.parameter && e.parameter.view === 'arrivi') return arrivalsPage_();
-  return HtmlService.createHtmlOutputFromFile('Inbox').setTitle('Ultrasuoni inbox')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+/** No pages, no data: the website lives elsewhere (site/) and calls doPost in Api.js. */
+function doGet() {
+  return ContentService.createTextOutput('djAdmin backend').setMimeType(ContentService.MimeType.TEXT);
 }
 
 /** Cards for the UI (open + wishlist + last 50 decided). */
@@ -258,7 +258,34 @@ function api_sources(id) {
       s.tracks = bc ? bc.tracks.filter(function (t) { return t.mp3; }) : [];
     }
   });
+  if (SRC_BLOCKED.test(String(r.host).replace(/^www\./, ''))) {       // clips behind a bot check never play here
+    list = list.filter(function (s) { return s.src !== r.host; });
+    var g = discogsVideos_(r);
+    if (g) list.push(g);
+  }
   return list.filter(function (s) { return s.embed || (s.tracks && s.tracks.length); });
+}
+
+var SRC_BLOCKED = /(^|\.)(juno\.co\.uk|wordandsound\.net)$/;
+
+/**
+ * For stores that block clips: the YouTube videos Discogs lists for the same release. The release is a GUESS
+ * (see P.guessRelease), so the source is labelled "maybe" and names the Discogs record it matched. Cached 6 h, also when nothing was found.
+ */
+function discogsVideos_(r) {
+  var cache = CacheService.getScriptCache(), k = 'dgv_' + r.id, hit = cache.get(k);
+  if (hit) return hit === '-' ? null : JSON.parse(hit);
+  var out = null;
+  try {
+    var q = String(r.title || '').trim(), res = arr_search(r.catno || '', q);
+    var m = P.guessRelease(q, r.catno || '', res.results);
+    if (m) {
+      var rel = discogs_('/releases/' + m.id), embed = P.youtubePlaylist((rel.videos || []).map(function (v) { return v.uri; }));
+      if (embed) out = { src: 'YouTube via Discogs (maybe)', embed: embed, guess: true, matched: m.title, discogs: 'https://www.discogs.com/release/' + m.id };
+    }
+  } catch (e) { return null; }                                 // no token / Discogs down: no guess, not cached
+  cache.put(k, out ? JSON.stringify(out) : '-', 21600);
+  return out;
 }
 
 /** Fallback when a store blocks hot-linking: stream the snippet through Apps Script as a data: URI. */
