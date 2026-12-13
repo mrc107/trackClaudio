@@ -1,5 +1,3 @@
-// The only place that knows where the backend lives. Moving the site to another domain or host never touches this file;
-// moving the backend (another Apps Script deployment, or your own server) means changing API_URL here.
-window.DJADMIN = {
-  API_URL: "https://script.google.com/macros/s/AKfycbwVvPjJ7B7nYQiN4-gabVhafaygwxbD5vVEurJSV1xBW6JKjyUqEDaf7F4jPiBmygLH/exec",
-};
+// Where the website sends its calls. "/api/rpc" is the worker on the same domain (it holds the key and checks your login),
+// so the site never sees a key and moving to another domain needs no change here.
+window.DJADMIN = { API_URL: "/api/rpc" };

@@ -8,7 +8,7 @@
  *   - nothing happens without the key, a long random value kept in Script Properties (never in code or cells);
  *   - only the functions in API_ALLOW can be called, nothing else in the project is reachable;
  *   - doGet serves no pages and no data.
- * Create or replace the key: sheet menu Inbox → Create API key (shown once; paste it in the website when asked).
+ * Create or replace the key: sheet menu Inbox → Create API key (shown once). Only the Cloudflare worker (worker/index.mjs) holds it, as a secret.
  * To move the backend off Apps Script one day, keep this request/answer shape and the site does not change.
  */
 
