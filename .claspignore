@@ -6,3 +6,6 @@ node_modules/**
 **/*.md
 .mcp.json
 package*.json
+
+site/**
+scripts/**
