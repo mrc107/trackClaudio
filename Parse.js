@@ -330,7 +330,86 @@ var P = (function () {
     return a >= 0.5 ? 'match' : 'forse';
   }
 
+  var MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  function iso_(y, m, d) {
+    y = +y; m = +m; d = +d;
+    if (y < 100) y += 2000;
+    if (!(y >= 1990 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return '';
+    return y + '-' + ('0' + m).slice(-2) + '-' + ('0' + d).slice(-2);
+  }
+  /** "2027-01-15", "15.01.2027", "28th August 2026", "Jan 15, 2027" → "yyyy-mm-dd"; '' when it is not a full date. */
+  function parseDate(str) {
+    var t = String(str || '').trim(), m;
+    if ((m = t.match(/(\d{4})-(\d{2})-(\d{2})/))) return iso_(m[1], m[2], m[3]);
+    if ((m = t.match(/(\d{1,2})[./](\d{1,2})[./](\d{2,4})/))) return iso_(m[3], m[2], m[1]);
+    if ((m = t.match(/(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})/))) { var i = MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()); if (i >= 0) return iso_(m[3], i + 1, m[1]); }
+    if ((m = t.match(/([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/))) { var j = MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()); if (j >= 0) return iso_(m[3], j + 1, m[2]); }
+    return '';
+  }
+
+  function ldNodes_(html) {
+    var out = [];
+    String(html || '').replace(/<script[^>]*ld\+json[^>]*>([\s\S]*?)<\/script>/gi, function (_, j) {
+      try { (function walk(n) {
+        if (Array.isArray(n)) return n.forEach(walk);
+        if (n && typeof n === 'object') { out.push(n); Object.keys(n).forEach(function (k) { if (n[k] && typeof n[k] === 'object') walk(n[k]); }); }
+      })(JSON.parse(j)); } catch (e) {}
+      return '';
+    });
+    return out;
+  }
+
+  /**
+   * What a store page says about one record: price + currency (schema.org offer; when the page lists several,
+   * the first one, never an average) and release date (schema.org releaseDate, else a "Release date: …" line).
+   * Anything the page does not say stays ''. Never guessed.
+   */
+  function pageInfo(html) {
+    var info = { price: '', currency: '', release: '' }, nodes = ldNodes_(html);
+    nodes.forEach(function (n) {
+      if (!info.price && n.price != null && /^\d+([.,]\d+)?$/.test(String(n.price).trim()) && +String(n.price).replace(',', '.') > 0) {
+        info.price = String(n.price).replace(',', '.'); info.currency = String(n.priceCurrency || '').toUpperCase();
+      }
+      if (!info.release && n.releaseDate) info.release = parseDate(n.releaseDate);
+    });
+    if (!info.release) {
+      var txt = stripMarkup(String(html || '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' '));
+      var m = txt.match(/release[ds]?(?:\s+date)?\s*[:\-]?\s*((?:\d{1,2}(?:st|nd|rd|th)?[ ./][A-Za-z0-9]{1,9}\.?,?[ ./]\d{2,4})|(?:[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4})|(?:\d{4}-\d{2}-\d{2}))/i);
+      if (m) info.release = parseDate(m[1]);
+    }
+    return info;
+  }
+
+  /** Rough EUR value for ranking prices from different shops. Only for picking the lowest, shown prices stay in their own currency. */
+  function toEur(price, cur) {
+    var p = parseFloat(price); if (!(p > 0)) return NaN;
+    var rate = { EUR: 1, GBP: 1.15, USD: 0.92, CHF: 1.05 }[String(cur || 'EUR').toUpperCase()];
+    return rate ? p * rate : NaN;
+  }
+
+  /**
+   * Which Discogs result is "this" record, judged from the title alone: a vinyl release whose title contains at least 75%
+   * of our words, and ONLY if exactly one result qualifies. Several candidates (or none) → null: never force a match.
+   * With a catalogue number the exact-catno rule (sureRelease) applies instead.
+   */
+  function guessRelease(title, catno, list) {
+    var sure = catno ? sureRelease(list, catno) : '';
+    if (sure) return (list || []).filter(function (r) { return r.id === sure; })[0] || null;
+    if (catno) return null;
+    var ok = (list || []).filter(function (r) { return r.vinyl && overlap(title, r.title) >= 0.75; });
+    return ok.length === 1 ? ok[0] : null;
+  }
+
+  /** One YouTube embed that plays all the given video links in turn (up to 10). */
+  function youtubePlaylist(urls) {
+    var ids = [], seen = {};
+    (urls || []).forEach(function (u) { var id = youtubeId(u); if (id && !seen[id]) { seen[id] = 1; ids.push(id); } });
+    if (!ids.length) return '';
+    return 'https://www.youtube.com/embed/' + ids[0] + (ids.length > 1 ? '?playlist=' + ids.slice(1, 10).join(',') : '');
+  }
+
   return {
+    guessRelease: guessRelease, youtubePlaylist: youtubePlaylist, parseDate: parseDate, pageInfo: pageInfo, toEur: toEur,
     normCat: normCat, simplifyQ: simplifyQ, sureRelease: sureRelease, overlap: overlap, bandcampMatch: bandcampMatch,
     ownText: ownText, extractUrls: extractUrls, normUrl: normUrl, linkId: linkId, hostOf: hostOf, kindOf: kindOf,
     contextFor: contextFor, ogMeta: ogMeta, parseBandcamp: parseBandcamp, findMp3s: findMp3s, guessCatno: guessCatno,

@@ -9,8 +9,8 @@
  *      moves their Releases row to "collected" (status only moves forward) and logs everything in "Arrivi";
  *   4. labels: on the Mac, `arrivals.py run` picks up what was just added to the collection.
  *
- * Self-contained: needs only sheet_() from Code.js and a DISCOGS_TOKEN Script Property (menu Arrivi → Imposta token).
- * Entry: doGet(e) routes ?view=arrivi here (see the 2-line change in Inbox.gs).
+ * Self-contained: needs only sheet_() from Code.js and a DISCOGS_TOKEN Script Property (menu Arrivals → Set Discogs token).
+ * Called from the website through doPost in Api.js (arr_* functions).
  */
 
 var ARR = {
@@ -22,26 +22,18 @@ var ARR = {
   BOX_KEY: 'ARRIVI_BOX',
 };
 
-/** The web app's own URL, so the two pages can link to each other. */
-function arr_url() { return ScriptApp.getService().getUrl(); }
-
 /** Sheet menu (called from onOpen in Code.js). */
 function arrMenu_() {
-  SpreadsheetApp.getUi().createMenu('Arrivi').addItem('Imposta token Discogs…', 'arrSetToken').addToUi();
+  SpreadsheetApp.getUi().createMenu('Arrivals').addItem('Set Discogs token…', 'arrSetToken').addToUi();
 }
 
 /** Keeps the Discogs personal access token in Script Properties (never in a cell or a log). */
 function arrSetToken() {
   var ui = SpreadsheetApp.getUi();
-  var r = ui.prompt('Token Discogs', 'Discogs → Settings → Developers → Generate new token. Incollalo qui:', ui.ButtonSet.OK_CANCEL);
+  var r = ui.prompt('Discogs token', 'Discogs → Settings → Developers → Generate new token. Paste it here:', ui.ButtonSet.OK_CANCEL);
   if (r.getSelectedButton() !== ui.Button.OK || !r.getResponseText().trim()) return;
   PropertiesService.getScriptProperties().setProperty('DISCOGS_TOKEN', r.getResponseText().trim());
-  ui.alert('Token salvato.');
-}
-
-function arrivalsPage_() {
-  return HtmlService.createHtmlOutputFromFile('Arrivals').setTitle('Arrivi')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  ui.alert('Token saved.');
 }
 
 /** The box: saved state if you already started, otherwise built from the Releases tab. */
@@ -82,7 +74,7 @@ function arrFromReleases_() {
 
 function discogs_(path, method) {
   var tok = PropertiesService.getScriptProperties().getProperty('DISCOGS_TOKEN');
-  if (!tok) throw new Error('Nessun token Discogs: dal foglio, menu Arrivi → Imposta token Discogs…');
+  if (!tok) throw new Error('No Discogs token: in the sheet, menu Arrivals → Set Discogs token…');
   var res = UrlFetchApp.fetch('https://api.discogs.com' + path, { method: method || 'get', muteHttpExceptions: true,
     headers: { Authorization: 'Discogs token=' + tok, 'User-Agent': 'UltrasuoniInbox/1.0' } });
   var code = res.getResponseCode();
@@ -128,7 +120,7 @@ function arr_add(rows) {
       var have = (discogs_('/users/' + user + '/collection/releases/' + id).releases || []).length;
       var need = Math.max(0, (+r.copies || 1) - have);
       for (var i = 0; i < need; i++) discogs_('/users/' + user + '/collection/folders/1/releases/' + id, 'post');
-      r.result = need ? 'aggiunto ' + need + '×' : 'già in collezione (' + have + '×)';
+      r.result = need ? 'added ' + need + '×' : 'already in collection (' + have + '×)';
       if (r.key && rel.byKey[r.key]) rel.advance(r.key, 'collected');
       log.push([today, r.key || '', r.artist, r.title, r.catno, id, r.discogs_title, +r.copies || 1, r.result, r.source]);
     });
@@ -180,7 +172,7 @@ function arr_digital(row) {
   var out = { bandcamp: [], stores: [] };
   var rel = row.key ? releases_().byKey[row.key] : null;
   if (rel && /bandcamp\.com/.test(String(rel.bandcamp || ''))) {
-    out.bandcamp.push({ url: String(rel.bandcamp).split(/\s+/)[0], name: 'link dal tracker', match: 'tracker' });
+    out.bandcamp.push({ url: String(rel.bandcamp).split(/\s+/)[0], name: 'link from the tracker', match: 'tracker' });
   }
   var seen = {};
   [artist + ' ' + title, title].forEach(function (q) {
