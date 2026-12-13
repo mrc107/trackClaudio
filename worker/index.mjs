@@ -49,7 +49,8 @@ export async function handle(request, env, fetchImpl = fetch) {
   const url = new URL(request.url);
   if (url.pathname !== '/api/rpc') return new Response('Not found', { status: 404 });
   if (request.method !== 'POST') return json({ ok: false, error: 'POST only' }, 405);
-  if (!env.TEAM_DOMAIN || !env.POLICY_AUD || !env.API_KEY) return json({ ok: false, error: 'login gate not configured yet' }, 503);
+  const missing = ['API_KEY', 'TEAM_DOMAIN', 'POLICY_AUD', 'BACKEND_URL'].filter(k => !env[k]);       // names only, never values
+  if (missing.length) return json({ ok: false, error: 'login gate not configured yet, missing: ' + missing.join(', ') }, 503);
   if (!(await verifyAccess(request, env, fetchImpl))) return json({ ok: false, error: 'not signed in' }, 401);
   const origin = request.headers.get('Origin');
   if (origin && origin !== url.origin) return json({ ok: false, error: 'wrong origin' }, 403);

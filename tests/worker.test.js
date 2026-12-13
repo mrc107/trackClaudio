@@ -31,6 +31,7 @@ test('login gate not configured: 503, nothing forwarded', async () => {
   const { call, calls } = await setup();
   const r = await call('x', { e: { API_KEY: 'k', BACKEND_URL: 'u' } });
   assert.equal(r.status, 503); assert.equal(calls.length, 0);
+  assert.match((await r.json()).error, /missing: TEAM_DOMAIN, POLICY_AUD/);
 });
 
 test('no token, wrong audience, wrong issuer, expired, bad signature, unknown key: all 401', async () => {
