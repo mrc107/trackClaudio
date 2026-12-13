@@ -24,8 +24,9 @@ The pages live in `site/` as plain static files (`index.html`, `arrivals.html`, 
 
 - **Move to another domain or host:** upload the `site/` folder anywhere and point the domain at it. Nothing in the code changes.
 - **Move the backend:** change `API_URL` in `site/config.js`. Keep the request/answer shape described in `Api.js`.
-- **Key:** sheet menu **Inbox → Create API key**. The site asks for it once per browser. Creating a new one logs every browser out.
-- **Deploy order:** `node --test`, `clasp push`, create the key, `clasp deploy -i <deploymentId>`, then publish `site/` (Cloudflare Pages: connect the repo, build command empty, output directory `site`). Put the site behind Cloudflare Access so only your login opens it.
+- **Key:** sheet menu **Inbox → Create API key**. You paste it once into the Cloudflare worker as the secret `API_KEY`; browsers never see it. Creating a new key means updating that secret.
+- **Login gate:** Cloudflare Access signs you in; the worker (`worker/index.mjs`) refuses every request that does not carry a valid Access token for this application, and adds the key before calling Apps Script. Worker settings: secrets `API_KEY`, `TEAM_DOMAIN`, `POLICY_AUD`.
+- **Deploy order:** `node --test`, `clasp push`, create the key, `clasp deploy -i <deploymentId>`, then Cloudflare builds from the repo (`wrangler.jsonc`: static files from `site/` plus the worker for `/api/*`, no build command).
 
 ## What it does
 
