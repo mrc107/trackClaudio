@@ -68,3 +68,12 @@ test('TEAM_DOMAIN may be just the team name or have a trailing slash', async () 
     assert.equal((await call(token, { e: { ...env, TEAM_DOMAIN: v } })).status, 200, v);
   }
 });
+
+test('a refusal says which check failed, without values', async () => {
+  const { call, sign, good } = await setup();
+  assert.match((await (await call(null)).json()).error, /no Access login token/);
+  assert.match((await (await call(await sign({ ...good, aud: ['other'] }))).json()).error, /POLICY_AUD does not match/);
+  assert.match((await (await call(await sign({ ...good, iss: 'https://evil.example' }))).json()).error, /TEAM_DOMAIN does not match/);
+  assert.match((await (await call(await sign({ ...good, exp: 1 }))).json()).error, /expired/);
+  assert.match((await (await call(await sign(good, { tamper: true }))).json()).error, /signature invalid/);
+});
