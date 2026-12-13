@@ -22,6 +22,6 @@ Bound to the "Ultrasuoni tracker" Google Sheet. clasp links this folder to the s
 ## Rules
 - Nothing sends email, changes labels or writes the Sheet except Marco's own button presses.
 - Releases status only moves forward: promo < wishlist < ordered < shipped < arrived < paid < collected.
-- Discogs token lives in Script Properties (menu Arrivi → Imposta token Discogs…), never in code or cells.
+- Discogs token lives in Script Properties (menu Arrivals → Set Discogs token…), never in code or cells.
 - Never force a Discogs match: preselect only when exactly one vinyl release has that exact catno.
 - Labels are not made here: `~/Documents/labels/arrivals/arrivals.py run` on the Mac.

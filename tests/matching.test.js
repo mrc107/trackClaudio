@@ -117,3 +117,31 @@ test('arr_search: vinyl is listed before other formats', () => {
   const { arr_search } = loadArrivals([{ results: [hit(1, 'A1', ['File', 'MP3']), hit(2, 'A2')] }]);
   assert.deepEqual(Array.from(arr_search('A1', '').results, r => r.id), ['2', '1']);
 });
+
+/* ---------- guessRelease: a title-only guess is accepted only when exactly one vinyl result fits ---------- */
+
+const gr = (id, title, vinyl = true, catno = '') => ({ id, title, vinyl, catno });
+
+test('guessRelease: exactly one vinyl result contains the words → that one', () => {
+  const list = [gr('1', 'Presence - Charles Webster - Unreleased Stuff Vol 1 2'), gr('2', 'Someone - Other Record')];
+  assert.equal(P.guessRelease('presence charles webster unreleased stuff vol 1 2', '', list).id, '1');
+});
+
+test('guessRelease: two candidates, or none, or only non-vinyl → null (never force a match)', () => {
+  const t = 'night mechanics';
+  assert.equal(P.guessRelease(t, '', [gr('1', 'A - Night Mechanics'), gr('2', 'B - Night Mechanics')]), null);
+  assert.equal(P.guessRelease(t, '', [gr('1', 'A - Something Else')]), null);
+  assert.equal(P.guessRelease(t, '', [gr('1', 'A - Night Mechanics', false)]), null);
+});
+
+test('guessRelease: with a catno only the exact-catno rule decides', () => {
+  const list = [gr('1', 'X - Y', true, 'ABC-1'), gr('2', 'X - Y', true, 'ABC-2')];
+  assert.equal(P.guessRelease('x y', 'ABC-1', list).id, '1');
+  assert.equal(P.guessRelease('x y', 'ZZZ-9', list), null);
+});
+
+test('youtubePlaylist: first video plus the rest as a playlist, duplicates dropped', () => {
+  assert.equal(P.youtubePlaylist(['https://www.youtube.com/watch?v=AAAAAAAAAAA', 'https://youtu.be/BBBBBBBBBBB', 'https://www.youtube.com/watch?v=AAAAAAAAAAA']),
+    'https://www.youtube.com/embed/AAAAAAAAAAA?playlist=BBBBBBBBBBB');
+  assert.equal(P.youtubePlaylist([]), '');
+});
