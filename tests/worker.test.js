@@ -60,3 +60,11 @@ test('a key sent by the browser is ignored; cross-site origin and GET are refuse
   assert.equal((await call(await sign(good), { origin: 'https://evil.example' })).status, 403);
   assert.equal((await call(await sign(good), { method: 'GET' })).status, 405);
 });
+
+test('TEAM_DOMAIN may be just the team name or have a trailing slash', async () => {
+  const { call, sign, good } = await setup();
+  const token = await sign(good);
+  for (const v of ['team', 'team.cloudflareaccess.com', 'https://team.cloudflareaccess.com/']) {
+    assert.equal((await call(token, { e: { ...env, TEAM_DOMAIN: v } })).status, 200, v);
+  }
+});

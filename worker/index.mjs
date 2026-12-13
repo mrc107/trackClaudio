@@ -32,7 +32,8 @@ export async function verifyAccess(request, env, fetchImpl = fetch) {
   try {
     const [h, p, s] = token.split('.');
     const head = JSON.parse(new TextDecoder().decode(b64u(h))), pay = JSON.parse(new TextDecoder().decode(b64u(p)));
-    const issuer = String(env.TEAM_DOMAIN).replace(/\/+$/, '').replace(/^(?!https:\/\/)/, 'https://');
+    let issuer = String(env.TEAM_DOMAIN).trim().replace(/\/+$/, '').replace(/^(?!https:\/\/)/, 'https://');
+    if (!issuer.slice(8).includes('.')) issuer += '.cloudflareaccess.com';          // "djadmin" → https://djadmin.cloudflareaccess.com
     if (head.alg !== 'RS256' || pay.iss !== issuer) return false;
     if (![].concat(pay.aud || []).includes(env.POLICY_AUD)) return false;
     const now = Date.now() / 1000;
