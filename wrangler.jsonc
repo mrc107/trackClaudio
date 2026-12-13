@@ -1,0 +1,7 @@
+{
+  // Cloudflare: serves the static website in site/ (no code, no build step).
+  // Moving to another host later: this file is the only Cloudflare-specific thing in the repo.
+  "name": "djadmin",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./site" }
+}
