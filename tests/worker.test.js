@@ -31,6 +31,7 @@ test('login gate not configured: 503, nothing forwarded', async () => {
   const { call, calls } = await setup();
   const r = await call('x', { e: { API_KEY: 'k', BACKEND_URL: 'u' } });
   assert.equal(r.status, 503); assert.equal(calls.length, 0);
+  assert.match((await r.json()).error, /missing: TEAM_DOMAIN, POLICY_AUD/);
 });
 
 test('no token, wrong audience, wrong issuer, expired, bad signature, unknown key: all 401', async () => {
@@ -58,4 +59,12 @@ test('a key sent by the browser is ignored; cross-site origin and GET are refuse
   assert.equal(calls[0].body.key, 'secret-key');
   assert.equal((await call(await sign(good), { origin: 'https://evil.example' })).status, 403);
   assert.equal((await call(await sign(good), { method: 'GET' })).status, 405);
+});
+
+test('TEAM_DOMAIN may be just the team name or have a trailing slash', async () => {
+  const { call, sign, good } = await setup();
+  const token = await sign(good);
+  for (const v of ['team', 'team.cloudflareaccess.com', 'https://team.cloudflareaccess.com/']) {
+    assert.equal((await call(token, { e: { ...env, TEAM_DOMAIN: v } })).status, 200, v);
+  }
 });
