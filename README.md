@@ -47,6 +47,10 @@ The pages live in `site/` as plain static files (`index.html`, `arrivals.html`, 
 - You pick the exact Discogs release (the right pressing) for each record.
 - "Aggiungi a Discogs" adds them to your collection, never above the number of copies. It then moves the `Releases` row to `collected` (status only moves forward) and logs the action in the `Arrivi` tab.
 
+**Etichette** (button on the Arrivi page, `site/arrivals.html`, runs on the Mac, see [Labels](#labels-companion-app-on-the-mac))
+- After "Aggiungi a Discogs", the **Etichette** button opens the local labels service for the ticked releases. It checks which
+  tracks have no BPM, lets you record and compute them from the turntable if you want, then makes the shelf labels.
+
 **Parse** (`Parse.js`)
 - Pure helper functions (URL cleaning, link kinds, Bandcamp parsing, order text). They use no Google services, so they run in Node and are unit-tested.
 
@@ -59,12 +63,35 @@ The pages live in `site/` as plain static files (`index.html`, `arrivals.html`, 
 | `Api.js` | The one backend entry point (`doPost`), key check and the list of allowed functions |
 | `tracker.js`, `totali.js` | Tracker view and weekly totals |
 | `arrivals.js` | Arrivi: Discogs logic |
-| `site/` | The website: `index.html` (Inbox, Tracker), `arrivals.html`, `totals.html` |
+| `site/` | The website: `index.html` (Inbox, Tracker), `arrivals.html` (with the **Etichette** button), `totals.html` |
 | `worker/index.mjs`, `wrangler.jsonc` | Cloudflare worker: login check, adds the key |
 | `appsscript.json` | Apps Script manifest: Europe/Rome, V8, web app runs as you, reachable by anyone but only with the key |
 | `tests/parse.test.js` | Unit tests for `Parse.js` |
 | `.clasp.json` / `.claspignore` | clasp config. Only the Apps Script sources are pushed |
 | `.claude/` | Claude Code skills (`deploy-tracker`, `friday-batch`), a `reconcile-checker` agent and a test hook |
+
+## Labels (companion app on the Mac)
+
+Labels are **not** made here. They come from a separate, local-only project, [djadmin-labels](https://github.com/mrc107/djadmin-labels)
+(`~/Documents/labels`), because they need the Mac: Docker for the generator, Rekordbox's database for BPMs, the DYMO printer.
+
+```
+this website (site/arrivals.html)            the Mac (djadmin-labels)
+ "Etichette" button  ── opens a tab ──►      http://127.0.0.1:8766/make?ids=<Discogs release ids>
+ (LABELS = "http://127.0.0.1:8766")             1. checks which tracks have no BPM
+                                                2. optional: record the disc, compute the BPM, confirm it
+                                                3. makes the 51 x 29 shelf labels (info + BPM PDFs) and opens them in Preview
+```
+
+* The button only opens a tab. Nothing travels from this backend to the Mac, and the Mac service only answers requests from
+  this site's page or its own page, on `127.0.0.1`. If the tab cannot load, the service is not running: start it with
+  `cd ~/Documents/labels/arrivals && .venv/bin/python labels_server.py` (normally a LaunchAgent does it).
+* **Missing BPMs**: for tracks no source knows, the page offers to record 25 s from the turntable (microphone or line-in), shows
+  the computed BPM with a confidence and lets you accept, retry, type it or skip. Accepted values go to
+  `arrivals/bpm_overrides.csv` in djadmin-labels with `source = mic`. This is new and not yet validated on real records.
+* The release IDs sent are the ones you ticked on the Arrivi page (the exact Discogs releases you picked), so labels always
+  match the pressing you added.
+* Full description of the service, its routes and the label formats: the djadmin-labels README.
 
 ## Requirements
 
