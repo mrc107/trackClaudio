@@ -2,15 +2,20 @@
  * Ultrasuoni listening inbox: Apps Script web app bound to the "Ultrasuoni tracker" Sheet.
  *
  *  syncInbox()  (trigger, every 30 min)  Gmail → Links tab (one row per preview link) → resolve previews
- *  doGet()      the web app (Inbox.html): cards + player with pitch fader + Ordina / Wishlist / Skip
+ *  doGet()      the web app (Inbox.html): cards + player with pitch fader + Order / Wishlist / Skip
  *
  * Deterministic: no LLM. Gmail is only changed by your button presses (draft reply, archive).
  */
 
 var CFG = {
+  // Shops, filters and the Discogs user are set on the website (Settings) and kept in Script Properties. The values below are only
+  // the starting point used until Settings has been saved once (the owner's setup); a new install ignores nothing and saves its own.
   SHOP: ['ultrasuonirecord@gmail.com', 'ultrasuonirecord@fastwebnet.it'],
   LOOKBACK_DAYS: 21,
-  // Genre mailings are kept only if the thread carries one of these labels (personal "marco" emails always kept).
+  // Optional Gmail filters (Settings → Gmail labels). With none there is one inbox: every mail from a shop is kept.
+  // Otherwise genre mailings are kept only if the thread carries one of these labels, plus emails whose subject
+  // contains PERSONAL_WORD (a tip meant for you; '' = none).
+  PERSONAL_WORD: 'marco',
   TASTE_LABELS: ['_us/deeptechno', '_us/dubtechno', '_us/minimal', '_us/dubhouse', '_us/psychedelictechno',
     '_us/z_general/.house', '_us/z_general/.deephouse', '_us/z_general/.dub', '_us/z_general/.progressivehouse',
     '_us/progressive', '_us/z_general/.tech-house'],
@@ -23,7 +28,7 @@ var CFG = {
 
 var LINK_COLS = ['id', 'status', 'url', 'host', 'kind', 'title', 'context', 'catno', 'genres', 'personal', 'priority',
   'image', 'deejay_url', 'mp3s', 'deejay_mp3s', 'thread_ids', 'msg_id', 'received', 'subject', 'resolved_at',
-  'decided_at', 'draft_id', 'notes'];
+  'decided_at', 'draft_id', 'notes', 'shop', 'web_order'];
 var OPEN = 'open', DONE = ['ordered', 'skipped'];
 
 /* ============================== setup ============================== */
@@ -39,6 +44,7 @@ function setupInbox() {
   ScriptApp.newTrigger('syncInbox').timeBased().everyMinutes(30).create();
   var p = PropertiesService.getScriptProperties();
   if (p.getProperty('SEND_ORDERS') === null) p.setProperty('SEND_ORDERS', 'false');
+  if (!settings_().saved) { try { addShopWizard(); } catch (e) {} }     // first install: ask for the first shop (no UI when run from a trigger)
   syncInbox();
 }
 
@@ -46,6 +52,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Inbox')
     .addItem('Sync now', 'syncInbox')
     .addItem('Re-resolve previews (all open)', 'reresolveOpen')
+    .addItem('Add a shop…', 'addShopWizard')
     .addItem('Setup / reinstall trigger', 'setupInbox')
     .addItem('Create API key', 'apiCreateKey')
     .addToUi();
@@ -61,25 +68,29 @@ function syncInbox() {
   try {
     var db = new LinkDb_();
     ingest_(db, t0);
+    confirmWebOrders_(db);
     resolvePending_(db, t0);
   } finally { lock.releaseLock(); }
 }
 
 function ingest_(db, t0) {
-  var from = '(' + CFG.SHOP.map(function (a) { return 'from:' + a; }).join(' OR ') + ')';
+  var cfg = settings_(), shops = cfg.shops;
+  if (!shops.length) return;
+  var from = '(' + shops.map(function (a) { return 'from:' + a.email; }).join(' OR ') + ')';
   var q = from + ' -subject:totale newer_than:' + CFG.LOOKBACK_DAYS + 'd';
   var threads = GmailApp.search(q, 0, CFG.MAX_THREADS_PER_RUN);
   var ord = orderedSets_(), orderedThreads = ord.threads, orderedLinks = ord.links;
   threads.forEach(function (t) {
     if (Date.now() - t0 > CFG.MAX_RUN_MS / 2) return;
     var labels = t.getLabels().map(function (l) { return l.getName(); });
-    var personal = /marco/i.test(t.getFirstMessageSubject());
-    var taste = labels.some(function (n) { return CFG.TASTE_LABELS.indexOf(n) >= 0; });
-    if (!personal && !taste) return;
+    var kt = P.keepThread(cfg.tasteLabels, cfg.personalWord, labels, t.getFirstMessageSubject());
+    var personal = kt.personal;
+    if (!kt.keep) return;
     var genres = P.genresFromLabels(labels, CFG.NON_GENRE).join(' / ');
     var priority = labels.indexOf('_us/_priority') >= 0 ? 'yes' : '';
     t.getMessages().forEach(function (m) {
-      if (!isShop_(m.getFrom())) return;
+      var shop = P.shopFor(shops, m.getFrom());
+      if (!shop) return;
       var own = P.ownText(m.getPlainBody());
       P.extractUrls(own).forEach(function (u) {
         var id = P.linkId(u), cur = db.get(id);
@@ -89,7 +100,7 @@ function ingest_(db, t0) {
           id: id, status: done ? 'ordered' : OPEN, url: u, host: P.hostOf(u), kind: P.kindOf(u),
           context: P.contextFor(own, u), catno: P.guessCatno([P.contextFor(own, u), u]), genres: genres,
           personal: personal ? 'yes' : '', priority: priority, thread_ids: t.getId(), msg_id: m.getId(),
-          received: m.getDate(), subject: m.getSubject(),
+          received: m.getDate(), subject: m.getSubject(), shop: shop.email,
           notes: orderedLinks[id] ? 'ordered via email: ' + orderedLinks[id] : orderedThreads[t.getId()] ? 'you already replied "ordino" in this thread' : '',
         });
       });
@@ -114,10 +125,12 @@ function ingest_(db, t0) {
  */
 function orderedSets_() {
   var out = { threads: {}, links: {} };
-  var q = 'in:sent (' + CFG.SHOP.map(function (a) { return 'to:' + a; }).join(' OR ') + ') newer_than:' + (CFG.LOOKBACK_DAYS + 60) + 'd';
+  var shops = shops_().filter(function (a) { return a.order === 'mail'; });     // web shops have no "ordino" mails
+  if (!shops.length) return out;
+  var q = 'in:sent (' + shops.map(function (a) { return 'to:' + a.email; }).join(' OR ') + ') newer_than:' + (CFG.LOOKBACK_DAYS + 60) + 'd';
   GmailApp.search(q, 0, 300).forEach(function (t) {
     t.getMessages().forEach(function (m) {
-      if (isShop_(m.getFrom())) return;
+      if (P.shopFor(shops, m.getFrom())) return;
       var body = m.getPlainBody();
       if (!P.isOrderText(P.ownText(body))) return;
       out.threads[t.getId()] = 1;
@@ -226,10 +239,13 @@ function doGet() {
 function api_list() {
   var db = new LinkDb_();
   var rows = db.rows().filter(function (r) { return r.status !== 'superseded'; });
+  var shops = shops_(), byEmail = {};
+  shops.forEach(function (a) { byEmail[a.email] = a; });
   var live = rows.filter(function (r) { return r.status === OPEN || r.status === 'wishlist'; });
   var done = rows.filter(function (r) { return DONE.indexOf(r.status) >= 0; })
     .sort(function (a, b) { return +new Date(b.decided_at || 0) - +new Date(a.decided_at || 0); }).slice(0, 50);
   return {
+    setup: !settings_().saved,                                        // true until the Settings page has been saved once
     sendOrders: PropertiesService.getScriptProperties().getProperty('SEND_ORDERS') === 'true',
     cards: live.concat(done).map(function (r) {
       // google.script.run drops the whole reply if any value is a Date, so everything goes out as text
@@ -238,7 +254,8 @@ function api_list() {
         title: s(r.title || r.context || r.url), context: s(r.context), catno: s(r.catno), genres: s(r.genres),
         personal: r.personal === 'yes', priority: r.priority === 'yes', image: s(r.image), deejay_url: s(r.deejay_url),
         received: r.received ? new Date(r.received).toISOString() : '', subject: s(r.subject), msg_id: s(r.msg_id),
-        hasDeejay: !!r.deejay_mp3s, notes: s(r.notes) };
+        hasDeejay: !!r.deejay_mp3s, notes: s(r.notes),
+        webOrder: r.web_order ? new Date(r.web_order).toISOString() : '', shop: byEmail[r.shop] ? byEmail[r.shop].name : '', orderVia: byEmail[r.shop] && byEmail[r.shop].order === 'web' ? 'web' : 'mail' };
     }),
   };
 }
@@ -310,7 +327,13 @@ function api_act(id, action) {
     var db = new LinkDb_(), r = db.get(id);
     if (!r) throw new Error('unknown link ' + id);
     var out = { id: id, archived: [], unarchived: [] };
-    if (action === 'order') {
+    var shop = action === 'order' ? shopOf_(r) : null;
+    if (action === 'order' && shop && shop.order === 'web') {
+      // web shop: nothing is mailed; the browser goes to the shop to put the release in the cart
+      // NOT ordered yet: it becomes ordered when the shop's confirmation mail is found (confirmWebOrders_)
+      out.web = P.cartUrl(shop, r, fetch_); out.shop = shop.name;
+      r.web_order = new Date(); r.notes = trim_((r.notes ? r.notes + ' | ' : '') + 'opened ' + shop.name + ', waiting for its confirmation mail');
+    } else if (action === 'order') {
       var send = PropertiesService.getScriptProperties().getProperty('SEND_ORDERS') === 'true';
       var msg = GmailApp.getMessageById(r.msg_id);
       var body = P.orderBody(r.url);
@@ -318,26 +341,69 @@ function api_act(id, action) {
       if (send) { msg.reply(body.plain, opts); out.sent = true; }
       else { var d = msg.createDraftReply(body.plain, opts); r.draft_id = d.getId(); out.draft = true; }
       r.status = 'ordered';
-    } else if (action === 'skip') r.status = 'skipped';
+    } else if (action === 'skip') { r.status = 'skipped'; r.web_order = ''; }
     else if (action === 'wishlist') r.status = 'wishlist';
     else if (action === 'reopen') {
       if (r.draft_id) { try { GmailApp.getDraft(r.draft_id).deleteDraft(); out.draftDeleted = true; } catch (e) {} r.draft_id = ''; }
-      r.status = OPEN;
+      r.status = OPEN; r.web_order = '';
     } else throw new Error('unknown action ' + action);
-    r.decided_at = action === 'reopen' ? '' : new Date();
+    r.decided_at = action === 'reopen' || out.web ? '' : new Date();
     db.touch(id);
     db.flush();
-
-    lines_(String(r.thread_ids).replace(/,/g, '\n')).forEach(function (tid) {
-      var t = GmailApp.getThreadById(tid);
-      if (!t) return;
-      var siblings = db.rows().filter(function (x) { return String(x.thread_ids).split(',').indexOf(tid) >= 0; });
-      var allDone = siblings.every(function (x) { return DONE.indexOf(x.status) >= 0; });
-      if (allDone && t.isInInbox()) { t.moveToArchive(); out.archived.push(t.getFirstMessageSubject()); }
-      if (!allDone && action === 'reopen' && !t.isInInbox()) { t.moveToInbox(); out.unarchived.push(t.getFirstMessageSubject()); }
-    });
+    syncThreads_(db, r, action === 'reopen', out);
     return out;
   } finally { lock.releaseLock(); }
+}
+
+/** Archive the promo threads whose links are all decided; after a reopen, move them back to the inbox. */
+function syncThreads_(db, r, reopened, out) {
+  lines_(String(r.thread_ids).replace(/,/g, '\n')).forEach(function (tid) {
+    var t = GmailApp.getThreadById(tid);
+    if (!t) return;
+    var siblings = db.rows().filter(function (x) { return String(x.thread_ids).split(',').indexOf(tid) >= 0; });
+    var allDone = siblings.every(function (x) { return DONE.indexOf(x.status) >= 0; });
+    if (allDone && t.isInInbox()) { t.moveToArchive(); out.archived.push(t.getFirstMessageSubject()); }
+    if (!allDone && reopened && !t.isInInbox()) { t.moveToInbox(); out.unarchived.push(t.getFirstMessageSubject()); }
+  });
+}
+
+/**
+ * Web orders become "ordered" only when proof arrives: a confirmation mail from the shop's own domain, sent after the
+ * order page was opened, that mentions the release (link, catalogue number or title). Runs on every sync.
+ */
+function confirmWebOrders_(db) {
+  var waiting = db.rows().filter(function (r) { return r.web_order && (r.status === OPEN || r.status === 'wishlist'); });
+  if (!waiting.length) return;
+  var shops = shops_(), byDomain = {};
+  waiting.forEach(function (r) {
+    var shop = P.shopFor(shops, r.shop || '');
+    if (!shop) return;
+    var d = shop.email.split('@')[1];
+    (byDomain[d] = byDomain[d] || []).push({ r: r, shop: shop });
+  });
+  Object.keys(byDomain).forEach(function (domain) {
+    var group = byDomain[domain];
+    var since = Math.min.apply(null, group.map(function (g) { return +new Date(g.r.web_order); }));
+    var q = 'from:@' + domain + ' after:' + Math.floor(since / 1000 - 3600);
+    GmailApp.search(q, 0, 50).forEach(function (t) {
+      t.getMessages().forEach(function (m) {
+        if (String(m.getFrom()).toLowerCase().indexOf('@' + domain) < 0) return;
+        var body = m.getPlainBody(), subject = m.getSubject();
+        if (!P.isOrderConfirmation(subject, body)) return;
+        group.forEach(function (g) {
+          var r = g.r;
+          if (r.status === 'ordered' || +m.getDate() < +new Date(r.web_order)) return;
+          var basis = P.mentionsRelease(body, r);
+          if (!basis) return;
+          r.status = 'ordered'; r.decided_at = new Date();
+          r.notes = trim_((r.notes ? r.notes + ' | ' : '') + 'confirmed by ' + g.shop.name + ' mail "' + subject + '" (matched ' + basis + ')');
+          db.touch(r.id);
+        });
+      });
+    });
+  });
+  db.flush();
+  waiting.forEach(function (r) { if (r.status === 'ordered') syncThreads_(db, r, false, { archived: [], unarchived: [] }); });
 }
 
 function api_setSend(on) {
@@ -357,6 +423,11 @@ function LinkDb_() {
   var sh = sheet_('Links');
   if (sh.getLastRow() === 0) sh.getRange(1, 1, 1, LINK_COLS.length).setValues([LINK_COLS]);
   var v = sh.getDataRange().getValues(), head = v[0];
+  var missing = LINK_COLS.filter(function (c) { return head.indexOf(c) < 0; });
+  if (missing.length) {                                           // a new column since this sheet was made: append it, never reorder
+    sh.getRange(1, head.length + 1, 1, missing.length).setValues([missing]).setFontWeight('bold');
+    head = head.concat(missing);
+  }
   var byId = {}, list = [], dirty = {}, added = [];
   v.slice(1).forEach(function (row, i) {
     if (!row[0]) return;
@@ -392,7 +463,68 @@ function sheet_(name) {
   var ss = SpreadsheetApp.getActive();
   return ss.getSheetByName(name) || ss.insertSheet(name);
 }
-function isShop_(from) { from = String(from).toLowerCase(); return CFG.SHOP.some(function (a) { return from.indexOf(a) >= 0; }); }
+/**
+ * The app's settings, kept in Script Properties (SETTINGS, JSON) and edited on the website's Settings page, never in a sheet.
+ * Until they are saved once, the values in CFG apply (the owner's setup), so nothing changes by itself. `saved` says which.
+ *   shops        who mails you releases, and how you order: mail (reply "ordino") or web (open the shop's cart page)
+ *   tasteLabels  optional Gmail labels; empty = one inbox with every mail from a shop
+ *   personalWord optional word in a subject that marks a tip meant for you
+ *   discogsUser  whose Discogs collection "Add to Discogs" writes to
+ */
+function settings_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('SETTINGS'), saved = null;
+  try { saved = raw ? JSON.parse(raw) : null; } catch (e) { saved = null; }
+  if (saved) return { saved: true, shops: P.parseShops((saved.shops || []).map(function (x) { return [x.email, x.name, x.order, x.cart]; })),
+    tasteLabels: saved.tasteLabels || [], personalWord: saved.personalWord || '', discogsUser: saved.discogsUser || '' };
+  return { saved: false, shops: P.parseShops(CFG.SHOP.map(function (e) { return [e, '', 'mail', '']; })),
+    tasteLabels: CFG.TASTE_LABELS, personalWord: CFG.PERSONAL_WORD, discogsUser: ARR.DISCOGS_USER };
+}
+
+function shops_() { return settings_().shops; }
+
+/** Website → Settings: what is in force now. */
+function api_getSettings() { return settings_(); }
+
+/** Website → Settings → Save. Everything is checked first (P.validateSettings); nothing is stored if anything is wrong. */
+function api_saveSettings(input) {
+  var v = P.validateSettings(input);
+  if (v.errors.length) throw new Error(v.errors.join('\n'));
+  PropertiesService.getScriptProperties().setProperty('SETTINGS', JSON.stringify(v.settings));
+  return settings_();
+}
+
+/** The Discogs account the collection is written to (Settings), or an explanatory error. */
+function discogsUser_() {
+  var u = settings_().discogsUser;
+  if (!u) throw new Error('Set your Discogs user first: website → Settings.');
+  return u;
+}
+
+/** The shop a stored link came from: the saved address, or for older rows the sender of its mail. */
+function shopOf_(r) {
+  var shops = shops_();
+  if (r.shop) return P.shopFor(shops, r.shop);
+  try { return P.shopFor(shops, GmailApp.getMessageById(r.msg_id).getFrom()); } catch (e) { return null; }
+}
+
+/**
+ * Menu Inbox → Add a shop…, and the first step of the install (setupInbox). Asks for one shop with plain dialogs and stores it in the
+ * settings; everything else (more shops, labels, Discogs user) is on the website's Settings page.
+ */
+function addShopWizard() {
+  var ui = SpreadsheetApp.getUi();
+  var e = ui.prompt('Add a shop (1/3)', 'Email address the shop sends its releases from:', ui.ButtonSet.OK_CANCEL);
+  if (e.getSelectedButton() !== ui.Button.OK) return false;
+  var how = ui.alert('Add a shop (2/3)', 'How do you order from this shop?\n\nYES = by mail (you reply "ordino" in its email)\nNO = on its website (the Order button opens the shop)', ui.ButtonSet.YES_NO_CANCEL);
+  if (how === ui.Button.CANCEL || how === ui.Button.CLOSE) return false;
+  var order = how === ui.Button.YES ? 'mail' : 'web';
+  var s = settings_(), cur = s.saved ? s : { shops: [], tasteLabels: [], personalWord: '', discogsUser: s.discogsUser };
+  var list = cur.shops.concat([{ email: e.getResponseText(), name: '', order: order, cart: '' }]);
+  try { api_saveSettings({ shops: list, tasteLabels: cur.tasteLabels, personalWord: cur.personalWord, discogsUser: cur.discogsUser }); }
+  catch (err) { ui.alert('Not saved', String(err.message), ui.ButtonSet.OK); return false; }
+  ui.alert('Shop added (3/3)', 'Done. More shops, Gmail labels and your Discogs user are in the website → Settings.', ui.ButtonSet.OK);
+  return true;
+}
 function lines_(s) { return String(s || '').split(/\n/).map(function (x) { return x.trim(); }).filter(String); }
 function trim_(s) { return String(s).slice(0, 500); }
 function trackName_(u, i) {

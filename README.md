@@ -34,10 +34,10 @@ The pages live in `site/` as plain static files (`index.html`, `arrivals.html`, 
 ## What it does
 
 **Inbox** (`Code.js`, `site/index.html`)
-- Every 30 minutes `syncInbox()` reads the shop's emails from Gmail (last 21 days), keeps the genre mailings that carry one of your taste labels, plus any personal email, and extracts the preview links.
+- Every 30 minutes `syncInbox()` reads the emails of your shops from Gmail (last 21 days) and extracts the preview links. The shops are set in Settings (see [Settings, shops and ordering](#settings-shops-and-ordering)). With no Gmail filters set up, every mail from a shop goes into one inbox; the owner's setup keeps only genre mailings with a taste label, plus personal emails.
 - Each link becomes one row in the `Links` tab, and its preview is resolved: Bandcamp, deejay.de, Clone, YouTube and so on.
 - The website shows the links as cards with a player and a pitch fader. Each card has three buttons:
-  - **Ordina**: creates a draft reply "ordino" + the promo link in the original thread. It sends the reply only if `SEND_ORDERS` is `true`.
+  - **Order**: for a shop that orders by mail, creates a draft reply "ordino" + the promo link in the original thread (it sends the reply only if `SEND_ORDERS` is `true`). For a shop that orders on the web, opens the shop in a new tab, on the release's cart. The card is **not** marked ordered then: it shows "awaiting confirmation" until the shop's confirmation mail is found.
   - **Wishlist**: keeps the record for later.
   - **Skip**: dismisses it.
 - Once every link in a thread is decided, the thread is archived in Gmail. **Reopen** undoes it, deleting the draft and moving the thread back to the inbox.
@@ -45,11 +45,39 @@ The pages live in `site/` as plain static files (`index.html`, `arrivals.html`, 
 **Arrivi** (`arrivals.js`, `site/arrivals.html`)
 - When a box arrives, the page pre-ticks the records the tracker says are shipped, arrived or paid.
 - You pick the exact Discogs release (the right pressing) for each record.
-- "Aggiungi a Discogs" adds them to your collection, never above the number of copies. It then moves the `Releases` row to `collected` (status only moves forward) and logs the action in the `Arrivi` tab.
+- "Add to Discogs" adds them to your collection, never above the number of copies. It then moves the `Releases` row to `collected` (status only moves forward) and logs the action in the `Arrivi` tab.
 
-**Etichette** (button on the Arrivi page, `site/arrivals.html`, runs on the Mac, see [Labels](#labels-companion-app-on-the-mac))
-- After "Aggiungi a Discogs", the **Etichette** button opens the local labels service for the ticked releases. It checks which
-  tracks have no BPM, lets you record and compute them from the turntable if you want, then makes the shelf labels.
+**Labels** (button on the Arrivals page, `site/arrivals.html`, runs on the Mac, see [Labels](#labels-companion-app-on-the-mac))
+- After "Add to Discogs", the **Labels** button opens the local labels service for the ticked releases. It checks which
+  tracks have no BPM, lets you record and compute them from the turntable if you want, then makes the 89 × 36 mm info labels (BPM scale on the label).
+
+## Settings, shops and ordering
+
+Nobody edits a sheet to configure the app. Everything is set in two places and kept in the script's own storage:
+
+- **Install:** the first run of **Inbox → Setup / reinstall trigger** asks for the first shop with plain dialogs (its email, then mail or web). **Inbox → Add a shop…** does the same later.
+- **Afterwards:** the website's **⚙️ Settings** page (`site/settings.html`): shops, Gmail labels, personal word, Discogs user, and the address of the Labels app (that last one is remembered in the browser, because it differs per computer). Save checks everything first and stores nothing if something is wrong.
+
+Until Settings has been saved once, the values in `CFG` (`Code.js`) apply (the owner's setup) and the Inbox shows a "First time here?" link to Settings. Opening Settings and pressing Save once makes the stored values the ones in force.
+
+**Shops** (Settings → Shops):
+- **Mail** (the default): Order creates the "ordino" reply in the shop's thread, as always.
+- **Web**: Order opens the shop in a new tab and the card shows "awaiting confirmation". **Cart** says where to:
+  - empty: the release's own page (works with any shop, you press "add to cart" there);
+  - `shopify`: for Shopify shops, the release is added to the cart and you land on it (it falls back to the release page if the page can't be read);
+  - an `https://` address for other shops, with `{url}`, `{catno}`, `{title}` filled in (and escaped), for example `https://shop.com/search?q={catno}`. Anything that is not a web address is refused.
+- A web order counts as **ordered only when proof arrives**. On every sync (30 min) the tracker looks for a mail that
+  1. comes from the shop's own domain (the part after `@` of its email, so `orders@` or `noreply@` of the same shop work),
+  2. was sent after you pressed Order,
+  3. looks like an order confirmation (English, Italian, German, French or Spanish wording; a promo or a bare "your order" does not count), and
+  4. mentions the release: its link, its catalogue number (4+ characters), or its title (2+ words, nearly all present).
+
+  The card then becomes ordered and its notes say which mail and what matched. If a shop confirms from another domain, or the mail
+  doesn't name the release, the card stays "awaiting confirmation": press Skip/Reopen, or order again. **Reopen** forgets the waiting order.
+
+**Gmail labels** (optional): leave empty and every mail from your shops goes into one inbox. List label names to keep only those mailings; a **personal word** in a subject always keeps the mail.
+
+Still personal to the owner, to change when someone else installs it: `.clasp.json` (script id), `BACKEND_URL` in `wrangler.jsonc`, the sender format that `Parse.js` understands, and the starting values in `CFG` (`Code.js`) and `ARR.DISCOGS_USER` (`arrivals.js`), which a saved Settings page overrides.
 
 **Parse** (`Parse.js`)
 - Pure helper functions (URL cleaning, link kinds, Bandcamp parsing, order text). They use no Google services, so they run in Node and are unit-tested.
@@ -63,7 +91,7 @@ The pages live in `site/` as plain static files (`index.html`, `arrivals.html`, 
 | `Api.js` | The one backend entry point (`doPost`), key check and the list of allowed functions |
 | `tracker.js`, `totali.js` | Tracker view and weekly totals |
 | `arrivals.js` | Arrivi: Discogs logic |
-| `site/` | The website: `index.html` (Inbox, Tracker), `arrivals.html` (with the **Etichette** button), `totals.html` |
+| `site/` | The website: `index.html` (Inbox, Tracker), `arrivals.html` (with the **Labels** button), `totals.html` |
 | `worker/index.mjs`, `wrangler.jsonc` | Cloudflare worker: login check, adds the key |
 | `appsscript.json` | Apps Script manifest: Europe/Rome, V8, web app runs as you, reachable by anyone but only with the key |
 | `tests/parse.test.js` | Unit tests for `Parse.js` |
@@ -77,10 +105,10 @@ Labels are **not** made here. They come from a separate, local-only project, [dj
 
 ```
 this website (site/arrivals.html)            the Mac (djadmin-labels)
- "Etichette" button  ── opens a tab ──►      http://127.0.0.1:8766/make?ids=<Discogs release ids>
- (LABELS_URL in site/config.js)                1. checks which tracks have no BPM
+ "Labels" button  ── opens a tab ──►      http://127.0.0.1:8766/make?ids=<Discogs release ids>
+ (address: Settings → Labels app)             1. checks which tracks have no BPM
                                                 2. optional: record the disc, compute the BPM, confirm it
-                                                3. makes the 51 x 29 shelf labels (info + BPM PDFs) and opens them in Preview
+                                                3. makes the 89 x 36 mm labels (one PDF, BPM scale on the label) and opens it in Preview
 ```
 
 * The address is `LABELS_URL` in `site/config.js` (empty = no labels app: the button is hidden). The page also pings the app and shows
@@ -91,7 +119,7 @@ this website (site/arrivals.html)            the Mac (djadmin-labels)
 * **Missing BPMs**: for tracks no source knows, the page offers to record 25 s from the turntable (microphone or line-in), shows
   the computed BPM with a confidence and lets you accept, retry, type it or skip. Accepted values go to
   `arrivals/bpm_overrides.csv` in djadmin-labels with `source = mic`. This is new and not yet validated on real records.
-* The release IDs sent are the ones you ticked on the Arrivi page (the exact Discogs releases you picked), so labels always
+* The release IDs sent are the ones you ticked on the Arrivals page (the exact Discogs releases you picked), so labels always
   match the pressing you added.
 * Full description of the service, its routes and the label formats: the djadmin-labels README.
 
@@ -128,7 +156,7 @@ clasp login
 5. **Run the setup once.** Open the Sheet and reload it. An **Inbox** menu appears, and you choose **Inbox → Setup / reinstall trigger**. This does three things:
    - creates the `Links` tab
    - installs the 30-minute trigger
-   - sets `SEND_ORDERS=false`, so "Ordina" creates drafts and sends nothing
+   - sets `SEND_ORDERS=false`, so "Order" creates drafts and sends nothing
 
    Google will ask you to authorize Gmail, Sheets and external requests the first time.
 6. **Deploy as a web app.** In the Apps Script editor choose Deploy → New deployment → Web app. The manifest already sets *Execute as: me* and *Access: anyone*; the secret key (see the website section) is what keeps it private.
@@ -136,7 +164,7 @@ clasp login
 
 ## Daily use
 
-- Open the website (your Cloudflare address): the cards are your inbox. Click a card to play it, and use **Ordina / Wishlist / Skip**.
+- Open the website (your Cloudflare address): the cards are your inbox. Click a card to play it, and use **Order / Wishlist / Skip**.
 - Check your Gmail drafts, review them, then send. Once you trust the flow, you can switch to auto-send with the toggle in the UI (`api_setSend`).
 - Inbox menu in the Sheet: **Sync now**, **Re-resolve previews (all open)**, **Setup / reinstall trigger**.
 - When a box arrives, open the **Arrivals** page of the website.

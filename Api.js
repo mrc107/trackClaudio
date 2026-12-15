@@ -18,6 +18,7 @@ function apiAllow_() {
     api_tracker: api_tracker, api_setReleaseStatus: api_setReleaseStatus, api_refreshRelease: api_refreshRelease,
     arr_box: arr_box, arr_reset: arr_reset, arr_save: arr_save, arr_search: arr_search, arr_add: arr_add,
     arr_digital: arr_digital, arr_prices: arr_prices, tot_data: tot_data,
+    api_getSettings: api_getSettings, api_saveSettings: api_saveSettings,
   };
 }
 

@@ -54,7 +54,7 @@ pre{background:#0d0c0a;border:1px solid var(--line);border-radius:8px;color:var(
 }
 </style></head><body>
 <header><div class="top"><h1>Ultrasuoni</h1>
-  <div class="views"><a class="chip" href="index.html" aria-pressed="false">📥 Inbox</a><span class="chip" aria-pressed="true">📦 Arrivals</span><a class="chip" href="totals.html" aria-pressed="false">🧾 Weekly totals</a></div>
+  <div class="views"><a class="chip" href="index.html" aria-pressed="false">📥 Inbox</a><span class="chip" aria-pressed="true">📦 Arrivals</span><a class="chip" href="totals.html" aria-pressed="false">🧾 Weekly totals</a><a class="chip" href="settings.html" aria-pressed="false">⚙️ Settings</a></div>
   <span class="grow"></span><a class="mini" href="#" onclick="reset();return false">start over from the tracker</a></div></header>
 <p class="hint">Tick what is in the box and pick the exact Discogs release (the right pressing), then add to Discogs.
 Already ticked = the ones marked arrived/paid in the tracker. Untick whatever is missing; tick an open order if it has arrived too.</p>
@@ -69,8 +69,8 @@ Already ticked = the ones marked arrived/paid in the tracker. Untick whatever is
 
 <div class="bar">
  <button onclick="save()">Save</button>
- <button class="main" onclick="addToDiscogs()">Aggiungi a Discogs</button>
- <button id="labelsBtn" onclick="makeLabels()" title="Make the labels with the djadmin-labels app on this computer">Labels</button>
+ <button class="main" onclick="addToDiscogs()">Add to Discogs</button>
+ <button id="labelsBtn" onclick="makeLabels()" title="Make the 89 × 36 mm labels with the djadmin-labels app on this computer">Labels</button>
  <span id="labelsState" style="font-size:12px;opacity:.7"></span>
 </div>
 <pre id="log" style="display:none"></pre>
@@ -252,7 +252,7 @@ function makeLabels() {
   var ids = todo.map(function (r) { return String(r.discogs_id).replace(/\D/g, ""); }).join(",");
   var url = LABELS + "/make?ids=" + ids;
   var w = window.open(url, "_blank");
-  say(w ? "The labels app tab has opened: press “Generate”." : "Tab blocked: open " + url + " (is the labels app running on this computer? see its README: ./setup.sh --apply --service; address in Settings)");
+  say(w ? "The labels app tab has opened: press “Make labels”." : "Tab blocked: open " + url + " (is the labels app running on this computer? see its README: ./setup.sh --apply --service; address in Settings)");
 }
 </script>
 <script>

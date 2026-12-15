@@ -15,7 +15,7 @@ function load(props) {
     SpreadsheetApp: {},
   };
   for (const n of ['api_list', 'api_sources', 'api_audio', 'api_act', 'api_setSend', 'api_tracker', 'api_setReleaseStatus', 'api_refreshRelease',
-    'arr_box', 'arr_reset', 'arr_save', 'arr_search', 'arr_add', 'arr_digital', 'arr_prices', 'tot_data']) ctx[n] = (...a) => ({ called: n, a });
+    'arr_box', 'arr_reset', 'arr_save', 'arr_search', 'arr_add', 'arr_digital', 'arr_prices', 'tot_data', 'api_getSettings', 'api_saveSettings']) ctx[n] = (...a) => ({ called: n, a });
   ctx.api_list = () => { throw new Error('boom'); };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'Api.js'), 'utf8'), ctx, { filename: 'Api.js' });

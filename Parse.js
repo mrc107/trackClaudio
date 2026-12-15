@@ -279,6 +279,115 @@ var P = (function () {
     return out;
   }
 
+  /* ---------- shops: who sends releases, and how you order from them ---------- */
+
+  /**
+   * Rows of the "Shops" sheet [[email, name, order, cart], ...] → shops. `order` is "mail" (reply "ordino" in the
+   * thread, the default) or "web" (open the shop's page to add the release to the cart). `cart` only matters for web:
+   * empty = open the release page, "shopify" = add straight to the Shopify cart, or a template with {url} {catno} {title}.
+   */
+  function parseShops(rows) {
+    var out = [], seen = {};
+    (rows || []).forEach(function (r) {
+      var email = String(r[0] || '').trim().toLowerCase();
+      if (!email || email.indexOf('@') < 0 || /\s/.test(email) || seen[email]) return;
+      seen[email] = 1;
+      var order = String(r[2] || '').trim().toLowerCase() === 'web' ? 'web' : 'mail';
+      out.push({ email: email, name: String(r[1] || '').trim() || email.split('@')[1], order: order, cart: String(r[3] || '').trim() });
+    });
+    return out;
+  }
+
+  /** The shop a "From:" header belongs to (the address may sit inside "Name <a@b.c>"), or null. */
+  function shopFor(shops, from) {
+    from = String(from || '').toLowerCase();
+    for (var i = 0; i < shops.length; i++) if (from.indexOf(shops[i].email) >= 0) return shops[i];
+    return null;
+  }
+
+  /**
+   * Should a mail thread land in the inbox? With no genre labels configured (a DJ without Gmail filters) every mail from a shop does.
+   * With labels configured, only threads carrying one of them, or whose subject contains `personalWord`.
+   */
+  function keepThread(tasteLabels, personalWord, labels, subject) {
+    var personal = !!personalWord && String(subject || '').toLowerCase().indexOf(String(personalWord).toLowerCase()) >= 0;
+    if (!tasteLabels || !tasteLabels.length) return { keep: true, personal: personal };
+    var taste = (labels || []).some(function (n) { return tasteLabels.indexOf(n) >= 0; });
+    return { keep: personal || taste, personal: personal };
+  }
+
+  /**
+   * Where the "Order" button sends the browser for a web shop. `getText(url)` returns the page text or '' (injected so this
+   * stays testable). Falls back to the release page, which always works, whatever the shop software.
+   */
+  function cartUrl(shop, rec, getText) {
+    var url = String(rec.url || ''), cart = String((shop && shop.cart) || '').trim();
+    if (!cart) return url;
+    if (cart.toLowerCase() === 'shopify') {
+      var m = url.match(/^(https?:\/\/[^\/]+)\/(?:[^?#]*\/)?products\/([^\/?#]+)/i);
+      if (!m) return url;
+      try {
+        var j = JSON.parse(getText(m[1] + '/products/' + m[2] + '.js') || 'null');
+        var v = j && j.variants && (j.variants.filter(function (x) { return x.available; })[0] || j.variants[0]);
+        if (v && v.id) return m[1] + '/cart/' + v.id + ':1';
+      } catch (e) {}
+      return url;
+    }
+    var q = encodeURIComponent;
+    var out = cart.replace(/\{url\}/g, q(url)).replace(/\{rawurl\}/g, url)
+      .replace(/\{catno\}/g, q(rec.catno || '')).replace(/\{title\}/g, q(rec.title || ''));
+    return /^https?:\/\/[^\s]+$/i.test(out) ? out : url;           // never anything but a web address (no javascript: or data:)
+  }
+
+  /**
+   * Checks what the Settings page sends. Returns { settings, errors }: settings holds only clean values; any error means "do not save".
+   * shops: [{email, name, order: mail|web, cart}], tasteLabels: [Gmail label names], personalWord, discogsUser.
+   */
+  function validateSettings(input) {
+    var errors = [], inp = input || {}, seen = {}, shops = [];
+    var str = function (v, max) { return String(v === undefined || v === null ? '' : v).trim().slice(0, max); };
+    (Array.isArray(inp.shops) ? inp.shops : []).slice(0, 50).forEach(function (s, i) {
+      var email = str(s && s.email, 120).toLowerCase(), n = 'Shop ' + (i + 1);
+      if (!email && !str(s && s.name, 80)) return;                                  // an untouched empty row
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { errors.push(n + ': "' + email + '" is not an email address'); return; }
+      if (seen[email]) { errors.push(n + ': ' + email + ' is listed twice'); return; }
+      seen[email] = 1;
+      var order = str(s.order, 10).toLowerCase();
+      if (order !== 'mail' && order !== 'web') { errors.push(n + ': order must be mail or web'); return; }
+      var cart = order === 'web' ? str(s.cart, 500) : '';
+      if (cart && cart.toLowerCase() !== 'shopify' && !/^https:\/\/[^\s]+$/i.test(cart)) { errors.push(n + ': cart must be empty, "shopify", or a https:// address'); return; }
+      shops.push({ email: email, name: str(s.name, 80) || email.split('@')[1], order: order, cart: cart.toLowerCase() === 'shopify' ? 'shopify' : cart });
+    });
+    var labels = (Array.isArray(inp.tasteLabels) ? inp.tasteLabels : []).map(function (l) { return str(l, 200); }).filter(String).slice(0, 100);
+    var user = str(inp.discogsUser, 60);
+    if (user && !/^[A-Za-z0-9._-]+$/.test(user)) errors.push('Discogs user may only contain letters, digits, dot, dash and underscore');
+    return { errors: errors, settings: { shops: shops, tasteLabels: labels, personalWord: str(inp.personalWord, 40), discogsUser: user } };
+  }
+
+  /**
+   * Is this mail a shop's order confirmation (not a promo)? Looks at the subject and the start of the body, English / Italian /
+   * German / French / Spanish wording. Deliberately needs a confirmation phrase: a bare "your order" is not enough.
+   */
+  function isOrderConfirmation(subject, body) {
+    var t = String(subject || '') + '\n' + String(body || '').slice(0, 600);
+    return /order\s+(confirmation|confirmed|received|#\s*\d)|confirmation\s+of\s+your\s+order|thank(s| you)\s+for\s+(your|ordering|shopping)|we(?:'ve| have)\s+received\s+your\s+order|conferma\s+(del(l')?\s*|d')?ordine|ordine\s+(confermato|ricevuto|n[°.º]?\s*\d)|grazie\s+per\s+(il\s+tuo\s+)?(ordine|acquisto)|bestellbest(ä|a)tigung|vielen\s+dank\s+f(ü|u)r\s+(ihre|deine)\s+bestellung|confirmation\s+de\s+(votre\s+)?commande|merci\s+pour\s+votre\s+commande|confirmaci(ó|o)n\s+de\s+(tu\s+)?pedido|gracias\s+por\s+tu\s+pedido/i.test(t);
+  }
+
+  /**
+   * Does a mail body mention this release? Returns what matched ('link', 'catalogue number', 'title') or '' for no match.
+   * The title needs at least two words and nearly all of them; the catalogue number at least 4 letters/digits.
+   */
+  function mentionsRelease(body, rec) {
+    body = String(body || '');
+    var id = rec.url ? linkId(rec.url) : '';
+    if (id && extractUrls(body).some(function (u) { return linkId(u) === id; })) return 'link';
+    var cat = normCat(rec.catno);
+    if (cat.length >= 4 && normCat(body).indexOf(cat) >= 0) return 'catalogue number';
+    var title = String(rec.title || '');
+    if (title.split(/\s+/).filter(function (w) { return w.length > 1; }).length >= 2 && overlap(title, body) >= 0.85) return 'title';
+    return '';
+  }
+
   /** Ordered list of playable sources for a card: deejay.de first when found, then the original link. */
   function rankSources(rec) {
     var list = [];
@@ -418,6 +527,8 @@ var P = (function () {
     snippetTitle: snippetTitle, isOrderText: isOrderText, orderedUrls: orderedUrls, orderBody: orderBody,
     slugTitle: slugTitle, genresFromLabels: genresFromLabels, rankSources: rankSources, decodeEntities: decodeEntities,
     escapeHtml: escapeHtml, stripMarkup: stripMarkup,
+    isOrderConfirmation: isOrderConfirmation, mentionsRelease: mentionsRelease,
+    validateSettings: validateSettings, parseShops: parseShops, shopFor: shopFor, keepThread: keepThread, cartUrl: cartUrl,
   };
 })();
 
