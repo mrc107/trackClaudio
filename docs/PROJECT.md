@@ -16,7 +16,7 @@ It should make it easy to preview promo links, order what he likes (or park it o
 - **Payment proof:** PayPal receipts to the shop's company name.
 
 ## Where things live
-- Live tracker: Google Sheet "Ultrasuoni tracker"; the listening inbox and the Arrivi page are the Apps Script web app on it (this repo).
+- Live tracker: Google Sheet "Ultrasuoni tracker"; the Apps Script backend is bound to it, and the listening inbox, Arrivals and weekly totals pages are the website in `site/` (this repo).
 - Old tracker: Sheet "ordini ultrasuoni" (messy, read-only unless Marco says otherwise).
 - Discogs collection exports: Drive folder "Discogs Collection".
 - Retired: the first Apps Script + Gemini parser.

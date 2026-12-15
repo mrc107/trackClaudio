@@ -1,14 +1,17 @@
-# Ultrasuoni tracker (Apps Script web app)
+# Ultrasuoni tracker (Apps Script backend + website)
 
 Bound to the "Ultrasuoni tracker" Google Sheet. clasp links this folder to the script (`.clasp.json`).
 
 | File | What |
 |---|---|
-| `Code.js` | Gmail sync → Links tab, web app `doGet`, Inbox API (`api_*`) |
+| `Code.js` | Gmail sync → Links tab, Inbox API (`api_*`) |
+| `Api.js` | the single backend entry point `doPost` (key + allow-list); `doGet` only prints "djAdmin backend" |
+| `tracker.js`, `totali.js` | Tracker view and weekly totals |
+| `worker/index.mjs`, `wrangler.jsonc` | Cloudflare worker: checks the Access login, adds the API key |
 | `Parse.js` | pure parsing helpers (`P.*`), tested with `node --test` |
-| `Inbox.html` | the Inbox / Tracker page |
-| `arrivals.js`, `Arrivals.html` | the Arrivi page (`?view=arrivi`): confirm the box, pick the Discogs release, add to Discogs, digital-version links |
-| `tests/` | Node tests for `Parse.js` |
+| `site/` | the website (plain static files): `index.html` Inbox/Tracker, `arrivals.html`, `totals.html` |
+| `arrivals.js` | Arrivi backend: confirm the box, pick the Discogs release, add to Discogs, digital-version links |
+| `tests/` | Node tests (parsing, totals, worker, API) |
 
 ## Workflow
 1. Solo project, keep admin light. Docs and small safe fixes: `node --test`, commit straight to `master`, push.

@@ -13,8 +13,10 @@ It is bound to a Google Sheet called **"Ultrasuoni tracker"**. There is no LLM i
 
 ## Links
 
-- **`/exec`** is the live web app: the version you last deployed with `clasp deploy -i`.
-- **`/dev`** always runs the latest `clasp push`, before it is deployed. Use it to try a change; only the Google account that owns the script can open it.
+These are the **backend** links, not the pages: opening them in a browser only prints "djAdmin backend". The pages are the website below.
+
+- **`/exec`** is the live backend: the version you last deployed with `clasp deploy -i`. Anyone can reach it, but nothing answers without the secret key.
+- **`/dev`** always runs the latest `clasp push`, before it is deployed. Only the Google account that owns the script can open it.
 
 Refresh the two links at the top after every deploy: `python3 scripts/update_links.py --apply`.
 
@@ -30,16 +32,16 @@ The pages live in `site/` as plain static files (`index.html`, `arrivals.html`, 
 
 ## What it does
 
-**Inbox** (`Code.js`, `Inbox.html`)
+**Inbox** (`Code.js`, `site/index.html`)
 - Every 30 minutes `syncInbox()` reads the shop's emails from Gmail (last 21 days), keeps the genre mailings that carry one of your taste labels, plus any personal email, and extracts the preview links.
 - Each link becomes one row in the `Links` tab, and its preview is resolved: Bandcamp, deejay.de, Clone, YouTube and so on.
-- The web app shows the links as cards with a player and a pitch fader. Each card has three buttons:
+- The website shows the links as cards with a player and a pitch fader. Each card has three buttons:
   - **Ordina**: creates a draft reply "ordino" + the promo link in the original thread. It sends the reply only if `SEND_ORDERS` is `true`.
   - **Wishlist**: keeps the record for later.
   - **Skip**: dismisses it.
 - Once every link in a thread is decided, the thread is archived in Gmail. **Reopen** undoes it, deleting the draft and moving the thread back to the inbox.
 
-**Arrivi** (`arrivals.js`, `Arrivals.html`)
+**Arrivi** (`arrivals.js`, `site/arrivals.html`)
 - When a box arrives, the page pre-ticks the records the tracker says are shipped, arrived or paid.
 - You pick the exact Discogs release (the right pressing) for each record.
 - "Aggiungi a Discogs" adds them to your collection, never above the number of copies. It then moves the `Releases` row to `collected` (status only moves forward) and logs the action in the `Arrivi` tab.
@@ -51,11 +53,14 @@ The pages live in `site/` as plain static files (`index.html`, `arrivals.html`, 
 
 | File | Role |
 |---|---|
-| `Code.js` | Inbox: Gmail sync, preview resolver, `doGet`, button actions |
+| `Code.js` | Inbox: Gmail sync, preview resolver, button actions |
 | `Parse.js` | Pure parsing helpers (the `P` object), tested in Node |
-| `Inbox.html` | Inbox UI |
-| `arrivals.js` / `Arrivals.html` | Arrivi page and its Discogs logic |
-| `appsscript.json` | Apps Script manifest: Europe/Rome, V8, web app runs as you, access `MYSELF` |
+| `Api.js` | The one backend entry point (`doPost`), key check and the list of allowed functions |
+| `tracker.js`, `totali.js` | Tracker view and weekly totals |
+| `arrivals.js` | Arrivi: Discogs logic |
+| `site/` | The website: `index.html` (Inbox, Tracker), `arrivals.html`, `totals.html` |
+| `worker/index.mjs`, `wrangler.jsonc` | Cloudflare worker: login check, adds the key |
+| `appsscript.json` | Apps Script manifest: Europe/Rome, V8, web app runs as you, reachable by anyone but only with the key |
 | `tests/parse.test.js` | Unit tests for `Parse.js` |
 | `.clasp.json` / `.claspignore` | clasp config. Only the Apps Script sources are pushed |
 | `.claude/` | Claude Code skills (`deploy-tracker`, `friday-batch`), a `reconcile-checker` agent and a test hook |
@@ -96,15 +101,15 @@ clasp login
    - sets `SEND_ORDERS=false`, so "Ordina" creates drafts and sends nothing
 
    Google will ask you to authorize Gmail, Sheets and external requests the first time.
-6. **Deploy as a web app.** In the Apps Script editor choose Deploy → New deployment → Web app. The manifest already sets *Execute as: me* and *Access: only myself*.
+6. **Deploy as a web app.** In the Apps Script editor choose Deploy → New deployment → Web app. The manifest already sets *Execute as: me* and *Access: anyone*; the secret key (see the website section) is what keeps it private.
 7. **Discogs token** (for Arrivi). In the Sheet choose **Arrivi → Imposta token Discogs…** and paste your token. It is stored in Script Properties, never in a cell. Also change `ARR.DISCOGS_USER` in `arrivals.js` to your own Discogs username.
 
 ## Daily use
 
-- Open the web app URL: the cards are your inbox. Click a card to play it, and use **Ordina / Wishlist / Skip**.
+- Open the website (your Cloudflare address): the cards are your inbox. Click a card to play it, and use **Ordina / Wishlist / Skip**.
 - Check your Gmail drafts, review them, then send. Once you trust the flow, you can switch to auto-send with the toggle in the UI (`api_setSend`).
 - Inbox menu in the Sheet: **Sync now**, **Re-resolve previews (all open)**, **Setup / reinstall trigger**.
-- When a box arrives, open the web app with `?view=arrivi`.
+- When a box arrives, open the **Arrivals** page of the website.
 
 ## Development
 
