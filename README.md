@@ -49,7 +49,7 @@ The pages live in `site/` as plain static files (`index.html`, `arrivals.html`, 
 
 **Labels** (button on the Arrivals page, `site/arrivals.html`, runs on the Mac, see [Labels](#labels-companion-app-on-the-mac))
 - After "Add to Discogs", the **Labels** button opens the local labels service for the ticked releases. It checks which
-  tracks have no BPM, lets you record and compute them from the turntable if you want, then makes the shelf labels.
+  tracks have no BPM, lets you record and compute them from the turntable if you want, then makes the 89 × 36 mm info labels (BPM scale on the label).
 
 ## Settings, shops and ordering
 
@@ -108,7 +108,7 @@ this website (site/arrivals.html)            the Mac (djadmin-labels)
  "Labels" button  ── opens a tab ──►      http://127.0.0.1:8766/make?ids=<Discogs release ids>
  (LABELS = "http://127.0.0.1:8766")             1. checks which tracks have no BPM
                                                 2. optional: record the disc, compute the BPM, confirm it
-                                                3. makes the 51 x 29 shelf labels (info + BPM PDFs) and opens them in Preview
+                                                3. makes the 89 x 36 mm labels (one PDF, BPM scale on the label) and opens it in Preview
 ```
 
 * The button only opens a tab. Nothing travels from this backend to the Mac, and the Mac service only answers requests from
