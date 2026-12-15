@@ -57,3 +57,23 @@ test('cartUrl: shopify falls back to the release page when anything is missing',
   assert.equal(P.cartUrl({ cart: 'shopify' }, { url }, () => '{"variants":[]}'), url);
   assert.equal(P.cartUrl({ cart: 'shopify' }, { url: 'https://shop.com/item1' }, () => { throw new Error('no'); }), 'https://shop.com/item1');
 });
+
+test('isOrderConfirmation: confirmations yes, promos and bare "your order" no', () => {
+  assert.equal(P.isOrderConfirmation('Order confirmation #1042', ''), true);
+  assert.equal(P.isOrderConfirmation('Grazie per il tuo ordine', ''), true);
+  assert.equal(P.isOrderConfirmation('Conferma ordine n. 55', ''), true);
+  assert.equal(P.isOrderConfirmation('Your payment', 'Thank you for your order of 2 records'), true);
+  assert.equal(P.isOrderConfirmation('Bestellbestätigung', ''), true);
+  assert.equal(P.isOrderConfirmation('New promos this week', 'Check out these records'), false);
+  assert.equal(P.isOrderConfirmation('Re: your order question', 'when does it ship?'), false);
+});
+
+test('mentionsRelease: link, catalogue number or title, and not just any word', () => {
+  const rec = { url: 'https://vinylshop.com/products/lp1', catno: 'SB-001', title: 'Spirit Blue - Perfect Storm' };
+  assert.equal(P.mentionsRelease('see https://www.vinylshop.com/products/lp1?utm_x=1 thanks', rec), 'link');
+  assert.equal(P.mentionsRelease('1 x sb001 vinyl', rec), 'catalogue number');
+  assert.equal(P.mentionsRelease('1 x Spirit Blue: Perfect Storm (12")', { ...rec, catno: '' }), 'title');
+  assert.equal(P.mentionsRelease('1 x Blue Monday', { ...rec, catno: '' }), '');
+  assert.equal(P.mentionsRelease('XY-999 Other', { ...rec, catno: 'SB1' }), '', 'catalogue numbers under 4 characters are not trusted');
+  assert.equal(P.mentionsRelease('Perfect', { url: '', catno: '', title: 'Perfect' }), '', 'a one-word title is not enough');
+});

@@ -338,6 +338,30 @@ var P = (function () {
       .replace(/\{catno\}/g, q(rec.catno || '')).replace(/\{title\}/g, q(rec.title || ''));
   }
 
+  /**
+   * Is this mail a shop's order confirmation (not a promo)? Looks at the subject and the start of the body, English / Italian /
+   * German / French / Spanish wording. Deliberately needs a confirmation phrase: a bare "your order" is not enough.
+   */
+  function isOrderConfirmation(subject, body) {
+    var t = String(subject || '') + '\n' + String(body || '').slice(0, 600);
+    return /order\s+(confirmation|confirmed|received|#\s*\d)|confirmation\s+of\s+your\s+order|thank(s| you)\s+for\s+(your|ordering|shopping)|we(?:'ve| have)\s+received\s+your\s+order|conferma\s+(del(l')?\s*|d')?ordine|ordine\s+(confermato|ricevuto|n[°.º]?\s*\d)|grazie\s+per\s+(il\s+tuo\s+)?(ordine|acquisto)|bestellbest(ä|a)tigung|vielen\s+dank\s+f(ü|u)r\s+(ihre|deine)\s+bestellung|confirmation\s+de\s+(votre\s+)?commande|merci\s+pour\s+votre\s+commande|confirmaci(ó|o)n\s+de\s+(tu\s+)?pedido|gracias\s+por\s+tu\s+pedido/i.test(t);
+  }
+
+  /**
+   * Does a mail body mention this release? Returns what matched ('link', 'catalogue number', 'title') or '' for no match.
+   * The title needs at least two words and nearly all of them; the catalogue number at least 4 letters/digits.
+   */
+  function mentionsRelease(body, rec) {
+    body = String(body || '');
+    var id = rec.url ? linkId(rec.url) : '';
+    if (id && extractUrls(body).some(function (u) { return linkId(u) === id; })) return 'link';
+    var cat = normCat(rec.catno);
+    if (cat.length >= 4 && normCat(body).indexOf(cat) >= 0) return 'catalogue number';
+    var title = String(rec.title || '');
+    if (title.split(/\s+/).filter(function (w) { return w.length > 1; }).length >= 2 && overlap(title, body) >= 0.85) return 'title';
+    return '';
+  }
+
   /** Ordered list of playable sources for a card: deejay.de first when found, then the original link. */
   function rankSources(rec) {
     var list = [];
@@ -477,6 +501,7 @@ var P = (function () {
     snippetTitle: snippetTitle, isOrderText: isOrderText, orderedUrls: orderedUrls, orderBody: orderBody,
     slugTitle: slugTitle, genresFromLabels: genresFromLabels, rankSources: rankSources, decodeEntities: decodeEntities,
     escapeHtml: escapeHtml, stripMarkup: stripMarkup,
+    isOrderConfirmation: isOrderConfirmation, mentionsRelease: mentionsRelease,
     parseShops: parseShops, shopFor: shopFor, keepThread: keepThread, cartUrl: cartUrl,
   };
 })();

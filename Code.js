@@ -27,7 +27,7 @@ var CFG = {
 
 var LINK_COLS = ['id', 'status', 'url', 'host', 'kind', 'title', 'context', 'catno', 'genres', 'personal', 'priority',
   'image', 'deejay_url', 'mp3s', 'deejay_mp3s', 'thread_ids', 'msg_id', 'received', 'subject', 'resolved_at',
-  'decided_at', 'draft_id', 'notes', 'shop'];
+  'decided_at', 'draft_id', 'notes', 'shop', 'web_order'];
 var OPEN = 'open', DONE = ['ordered', 'skipped'];
 
 /* ============================== setup ============================== */
@@ -66,6 +66,7 @@ function syncInbox() {
   try {
     var db = new LinkDb_();
     ingest_(db, t0);
+    confirmWebOrders_(db);
     resolvePending_(db, t0);
   } finally { lock.releaseLock(); }
 }
@@ -251,7 +252,7 @@ function api_list() {
         personal: r.personal === 'yes', priority: r.priority === 'yes', image: s(r.image), deejay_url: s(r.deejay_url),
         received: r.received ? new Date(r.received).toISOString() : '', subject: s(r.subject), msg_id: s(r.msg_id),
         hasDeejay: !!r.deejay_mp3s, notes: s(r.notes),
-        shop: byEmail[r.shop] ? byEmail[r.shop].name : '', orderVia: byEmail[r.shop] && byEmail[r.shop].order === 'web' ? 'web' : 'mail' };
+        webOrder: r.web_order ? new Date(r.web_order).toISOString() : '', shop: byEmail[r.shop] ? byEmail[r.shop].name : '', orderVia: byEmail[r.shop] && byEmail[r.shop].order === 'web' ? 'web' : 'mail' };
     }),
   };
 }
@@ -326,8 +327,9 @@ function api_act(id, action) {
     var shop = action === 'order' ? shopOf_(r) : null;
     if (action === 'order' && shop && shop.order === 'web') {
       // web shop: nothing is mailed; the browser goes to the shop to put the release in the cart
+      // NOT ordered yet: it becomes ordered when the shop's confirmation mail is found (confirmWebOrders_)
       out.web = P.cartUrl(shop, r, fetch_); out.shop = shop.name;
-      r.status = 'ordered'; r.notes = trim_((r.notes ? r.notes + ' | ' : '') + 'order opened on ' + shop.name);
+      r.web_order = new Date(); r.notes = trim_((r.notes ? r.notes + ' | ' : '') + 'opened ' + shop.name + ', waiting for its confirmation mail');
     } else if (action === 'order') {
       var send = PropertiesService.getScriptProperties().getProperty('SEND_ORDERS') === 'true';
       var msg = GmailApp.getMessageById(r.msg_id);
@@ -336,26 +338,69 @@ function api_act(id, action) {
       if (send) { msg.reply(body.plain, opts); out.sent = true; }
       else { var d = msg.createDraftReply(body.plain, opts); r.draft_id = d.getId(); out.draft = true; }
       r.status = 'ordered';
-    } else if (action === 'skip') r.status = 'skipped';
+    } else if (action === 'skip') { r.status = 'skipped'; r.web_order = ''; }
     else if (action === 'wishlist') r.status = 'wishlist';
     else if (action === 'reopen') {
       if (r.draft_id) { try { GmailApp.getDraft(r.draft_id).deleteDraft(); out.draftDeleted = true; } catch (e) {} r.draft_id = ''; }
-      r.status = OPEN;
+      r.status = OPEN; r.web_order = '';
     } else throw new Error('unknown action ' + action);
-    r.decided_at = action === 'reopen' ? '' : new Date();
+    r.decided_at = action === 'reopen' || out.web ? '' : new Date();
     db.touch(id);
     db.flush();
-
-    lines_(String(r.thread_ids).replace(/,/g, '\n')).forEach(function (tid) {
-      var t = GmailApp.getThreadById(tid);
-      if (!t) return;
-      var siblings = db.rows().filter(function (x) { return String(x.thread_ids).split(',').indexOf(tid) >= 0; });
-      var allDone = siblings.every(function (x) { return DONE.indexOf(x.status) >= 0; });
-      if (allDone && t.isInInbox()) { t.moveToArchive(); out.archived.push(t.getFirstMessageSubject()); }
-      if (!allDone && action === 'reopen' && !t.isInInbox()) { t.moveToInbox(); out.unarchived.push(t.getFirstMessageSubject()); }
-    });
+    syncThreads_(db, r, action === 'reopen', out);
     return out;
   } finally { lock.releaseLock(); }
+}
+
+/** Archive the promo threads whose links are all decided; after a reopen, move them back to the inbox. */
+function syncThreads_(db, r, reopened, out) {
+  lines_(String(r.thread_ids).replace(/,/g, '\n')).forEach(function (tid) {
+    var t = GmailApp.getThreadById(tid);
+    if (!t) return;
+    var siblings = db.rows().filter(function (x) { return String(x.thread_ids).split(',').indexOf(tid) >= 0; });
+    var allDone = siblings.every(function (x) { return DONE.indexOf(x.status) >= 0; });
+    if (allDone && t.isInInbox()) { t.moveToArchive(); out.archived.push(t.getFirstMessageSubject()); }
+    if (!allDone && reopened && !t.isInInbox()) { t.moveToInbox(); out.unarchived.push(t.getFirstMessageSubject()); }
+  });
+}
+
+/**
+ * Web orders become "ordered" only when proof arrives: a confirmation mail from the shop's own domain, sent after the
+ * order page was opened, that mentions the release (link, catalogue number or title). Runs on every sync.
+ */
+function confirmWebOrders_(db) {
+  var waiting = db.rows().filter(function (r) { return r.web_order && (r.status === OPEN || r.status === 'wishlist'); });
+  if (!waiting.length) return;
+  var shops = shops_(), byDomain = {};
+  waiting.forEach(function (r) {
+    var shop = P.shopFor(shops, r.shop || '');
+    if (!shop) return;
+    var d = shop.email.split('@')[1];
+    (byDomain[d] = byDomain[d] || []).push({ r: r, shop: shop });
+  });
+  Object.keys(byDomain).forEach(function (domain) {
+    var group = byDomain[domain];
+    var since = Math.min.apply(null, group.map(function (g) { return +new Date(g.r.web_order); }));
+    var q = 'from:@' + domain + ' after:' + Math.floor(since / 1000 - 3600);
+    GmailApp.search(q, 0, 50).forEach(function (t) {
+      t.getMessages().forEach(function (m) {
+        if (String(m.getFrom()).toLowerCase().indexOf('@' + domain) < 0) return;
+        var body = m.getPlainBody(), subject = m.getSubject();
+        if (!P.isOrderConfirmation(subject, body)) return;
+        group.forEach(function (g) {
+          var r = g.r;
+          if (r.status === 'ordered' || +m.getDate() < +new Date(r.web_order)) return;
+          var basis = P.mentionsRelease(body, r);
+          if (!basis) return;
+          r.status = 'ordered'; r.decided_at = new Date();
+          r.notes = trim_((r.notes ? r.notes + ' | ' : '') + 'confirmed by ' + g.shop.name + ' mail "' + subject + '" (matched ' + basis + ')');
+          db.touch(r.id);
+        });
+      });
+    });
+  });
+  db.flush();
+  waiting.forEach(function (r) { if (r.status === 'ordered') syncThreads_(db, r, false, { archived: [], unarchived: [] }); });
 }
 
 function api_setSend(on) {

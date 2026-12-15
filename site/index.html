@@ -187,7 +187,7 @@ function render() {
     return `<article class="card ${c.status === 'ordered' || c.status === 'skipped' ? 'done' : ''}" tabindex="0" data-i="${i}">
       ${img ? `<img class="cover" src="${esc(img)}" alt="" loading="lazy">` : '<div class="cover"></div>'}
       <div><a class="t" href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener" title="Open ${esc(c.host)}">${esc(c.title)}</a><div class="ctx">${esc(c.context && c.context !== c.title ? c.context : c.subject)}</div>
-        <div class="meta">${c.personal ? '<span class="tag p">Tip</span>' : ''}${c.hasDeejay ? '<span class="tag dj">deejay.de</span>' : ''}
+        <div class="meta">${c.personal ? '<span class="tag p">Tip</span>' : ''}${c.hasDeejay ? '<span class="tag dj">deejay.de</span>' : ''}${c.webOrder && c.status !== 'ordered' ? '<span class="tag p" title="Order page opened; marked ordered when the shop\'s confirmation mail is found">awaiting confirmation</span>' : ''}
         ${c.catno ? `<span class="tag">${esc(c.catno)}</span>` : ''}${String(c.genres || '').split(' / ').filter(Boolean).map(g => `<span class="tag">${esc(g)}</span>`).join('')}
         ${c.price ? `<span class="tag price" title="${esc(c.price_src)}">${esc(money(c.price, c.currency))}</span>` : ''}<a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">${esc(c.host)} ↗</a><span>${esc(d)}</span>${c.status !== 'open' ? `<span>· ${esc(c.status)}</span>` : ''}</div></div>
       <div class="acts">${c.status === 'ordered' || c.status === 'skipped'
@@ -299,26 +299,28 @@ function confirmBox(msg) { if (Date.now() - armed < 4000) return true; armed = D
 /* actions */
 function act(i, a) {
   const c = view[i]; if (!c) return;
-  const prev = c.status;
-  c.status = a === 'order' ? 'ordered' : a === 'skip' ? 'skipped' : a === 'wishlist' ? (prev === 'wishlist' ? 'open' : 'wishlist') : 'open';
+  const prev = c.status, prevWeb = c.webOrder;
+  const web = a === 'order' && c.orderVia === 'web';   // a web order is only confirmed when the shop's mail arrives, so the card stays open
+  c.status = web ? prev : a === 'order' ? 'ordered' : a === 'skip' ? 'skipped' : a === 'wishlist' ? (prev === 'wishlist' ? 'open' : 'wishlist') : 'open';
   const action = a === 'wishlist' && prev === 'wishlist' ? 'reopen' : a;
   lastAct = { id: c.id, prev };
   // A web shop: the browser must open the shop page. The tab is opened now, inside the click (otherwise popup blockers stop it), and pointed at the cart when the answer comes.
-  const shopTab = a === 'order' && c.orderVia === 'web' ? window.open('', '_blank') : null;
+  const shopTab = web ? window.open('', '_blank') : null;
+  if (web) c.webOrder = new Date().toISOString();
   render(); chips(); if (sel >= 0) select(Math.min(i, view.length - 1));
   gs('api_act', c.id, action).then(r => {
     if (shopTab) { if (r.web) shopTab.location.href = r.web; else shopTab.close(); }
     else if (r.web) window.open(r.web, '_blank');
-    const parts = [a === 'order' ? (r.web ? 'Opened ' + (r.shop || 'the shop') + ' to order' + (c.orderVia === 'web' && !shopTab ? ' (blocked? allow pop-ups for this site)' : '') : r.sent ? 'Order sent' : '"ordino" draft created') : a === 'skip' ? 'Skipped' : a === 'reopen' ? 'Reopened' : 'Wishlist updated'];
+    const parts = [a === 'order' ? (r.web ? 'Opened ' + (r.shop || 'the shop') + ': it counts as ordered when its confirmation mail arrives' + (c.orderVia === 'web' && !shopTab ? ' (blocked? allow pop-ups for this site)' : '') : r.sent ? 'Order sent' : '"ordino" draft created') : a === 'skip' ? 'Skipped' : a === 'reopen' ? 'Reopened' : 'Wishlist updated'];
     if (r.archived.length) parts.push('archived: ' + r.archived.join(', '));
     if (r.unarchived && r.unarchived.length) parts.push('moved back to inbox: ' + r.unarchived.join(', '));
     toast(parts.join(' · '), a !== 'reopen');
-  }).catch(e => { if (shopTab) shopTab.close(); c.status = prev; render(); chips(); toast('Error: ' + e.message, false); });
+  }).catch(e => { if (shopTab) shopTab.close(); c.status = prev; c.webOrder = prevWeb; render(); chips(); toast('Error: ' + e.message, false); });
 }
 function undo() {
   if (!lastAct) return;
   const c = cards.find(x => x.id === lastAct.id); lastAct = null; if (!c) return;
-  c.status = 'open'; render(); chips();
+  c.status = 'open'; c.webOrder = ''; render(); chips();
   gs('api_act', c.id, 'reopen').then(r => toast('Undone' + (r.draftDeleted ? ' · draft deleted' : '') + (r.unarchived.length ? ' · email moved back to inbox' : ''), false));
 }
 let tt;

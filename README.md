@@ -37,7 +37,7 @@ The pages live in `site/` as plain static files (`index.html`, `arrivals.html`, 
 - Every 30 minutes `syncInbox()` reads the emails of your shops from Gmail (last 21 days) and extracts the preview links. The shops are listed in the `Shops` tab (see [Shops and ordering](#shops-and-ordering)). With no Gmail filters set up, every mail from a shop goes into one inbox; the owner's setup keeps only genre mailings with a taste label, plus personal emails.
 - Each link becomes one row in the `Links` tab, and its preview is resolved: Bandcamp, deejay.de, Clone, YouTube and so on.
 - The website shows the links as cards with a player and a pitch fader. Each card has three buttons:
-  - **Ordina**: for a shop that orders by mail, creates a draft reply "ordino" + the promo link in the original thread (it sends the reply only if `SEND_ORDERS` is `true`). For a shop that orders on the web, opens the shop in a new tab, on the release's cart.
+  - **Ordina**: for a shop that orders by mail, creates a draft reply "ordino" + the promo link in the original thread (it sends the reply only if `SEND_ORDERS` is `true`). For a shop that orders on the web, opens the shop in a new tab, on the release's cart. The card is **not** marked ordered then: it shows "awaiting confirmation" until the shop's confirmation mail is found.
   - **Wishlist**: keeps the record for later.
   - **Skip**: dismisses it.
 - Once every link in a thread is decided, the thread is archived in Gmail. **Reopen** undoes it, deleting the draft and moving the thread back to the inbox.
@@ -61,10 +61,18 @@ Menu **Inbox → Set up shops** creates the `Shops` tab, one row per shop that m
 | `news@webshop.com` | Web Shop | `web` | `shopify` |
 
 - **order = `mail`** (the default): Ordina creates the "ordino" reply in the shop's thread, as always.
-- **order = `web`**: Ordina marks the card as ordered and opens the shop in a new tab. **cart** says where to:
+- **order = `web`**: Ordina opens the shop in a new tab and the card shows "awaiting confirmation". **cart** says where to:
   - empty: the release's own page (works with any shop, you press "add to cart" there);
   - `shopify`: for Shopify shops, the release is added to the cart and you land on it (it falls back to the release page if the page can't be read);
   - a template, for other shops: a URL with `{url}`, `{catno}`, `{title}` filled in (and escaped), for example `https://shop.com/search?q={catno}`.
+- A web order counts as **ordered only when proof arrives**. On every sync (30 min) the tracker looks for a mail that
+  1. comes from the shop's own domain (the part after `@` in the `email` column, so `orders@` or `noreply@` of the same shop work),
+  2. was sent after you pressed Ordina,
+  3. looks like an order confirmation (English, Italian, German, French or Spanish wording; a promo or a bare "your order" does not count), and
+  4. mentions the release: its link, its catalogue number (4+ characters), or its title (2+ words, nearly all present).
+
+  The card then becomes ordered and its notes say which mail and what matched. If a shop confirms from another domain, or the mail
+  doesn't name the release, the card stays "awaiting confirmation": press Skip/Reopen, or order again. **Reopen** forgets the waiting order.
 - While the tab is empty, the addresses in `CFG.SHOP` (`Code.js`) are used, all ordered by mail: that is how the owner's setup keeps working.
 - Genre filters are optional: with `CFG.TASTE_LABELS = []` and `CFG.PERSONAL_WORD = ''` there is one inbox and no Gmail labels are needed.
 

@@ -47,7 +47,7 @@ const row = (o) => HEAD.map(h => o[h] ?? '');
 test('sheet made before the shop column existed gets it appended, old rows keep working', () => {
   const { ctx, sheets } = backend({ linkRows: [HEAD, row({ id: 'a', status: 'open', url: 'https://shop.com/p1', msg_id: 'm1' })] });
   const list = ctx.api_list();
-  assert.equal(sheets.Links.rows[0].at(-1), 'shop');
+  assert.deepEqual(sheets.Links.rows[0].slice(-2), ['shop', 'web_order']);
   assert.equal(list.cards.length, 1);
   assert.equal(list.cards[0].orderVia, 'mail');
 });
@@ -62,7 +62,9 @@ test('web shop: the card says web and Order returns the cart address without tou
   assert.equal(out.web, 'https://vinylshop.com/products/lp1');
   assert.equal(out.shop, 'Vinyl Shop');
   assert.deepEqual(sent, { drafts: 0, replies: 0 });
-  assert.equal(ctx.api_list().cards[0].status, 'ordered');
+  const after = ctx.api_list().cards[0];
+  assert.equal(after.status, 'open', 'a web order is not "ordered" until the shop confirms');
+  assert.ok(after.webOrder);
 });
 
 test('mail shop: Order still creates the "ordino" draft (unchanged behaviour)', () => {
@@ -114,4 +116,45 @@ test('one inbox: with no genre labels configured, an unlabelled mail from a conf
 test('with genre labels configured (the owner), an unlabelled mail is still left out', () => {
   assert.equal(ingestWith(['_us/minimal'], [], 'Weekly promos').length, 1);
   assert.equal(ingestWith(['_us/minimal'], ['_us/minimal'], 'Weekly promos').length, 2);
+});
+
+// ---- web orders are ordered only when a confirmation mail is found ----
+const SHOPS = [['email', 'name', 'order', 'cart'], ['promo@vinylshop.com', 'Vinyl Shop', 'web', '']];
+function waitingBackend(mails, extra = {}) {
+  const opened = new Date('2026-12-15T10:00:00Z');
+  const { ctx, sheets } = backend({ shopRows: SHOPS, linkRows: [[...HEAD, 'shop', 'web_order'],
+    [...row({ id: 'a', status: 'open', url: 'https://vinylshop.com/products/lp1', title: 'Spirit Blue - Perfect Storm', catno: 'SB-001', msg_id: 'm1', ...extra }), 'promo@vinylshop.com', opened]] });
+  const msgs = mails.map(x => ({ getFrom: () => x.from, getSubject: () => x.subject, getPlainBody: () => x.body, getDate: () => new Date(x.date || '2026-12-15T11:00:00Z') }));
+  ctx.GmailApp.search = () => [{ getMessages: () => msgs, getId: () => 't9' }];
+  return { ctx, sheets, db: () => new ctx.LinkDb_() };
+}
+const statusOf = (sheets) => { const h = sheets.Links.rows[0]; return sheets.Links.rows[1][h.indexOf('status')]; };
+
+test('a confirmation mail from the shop that mentions the release marks it ordered', () => {
+  const { ctx, sheets, db } = waitingBackend([{ from: 'Vinyl Shop <orders@vinylshop.com>', subject: 'Order confirmation #1042', body: 'Thank you.\n1 x SB-001 Spirit Blue' }]);
+  ctx.confirmWebOrders_(db());
+  assert.equal(statusOf(sheets), 'ordered');
+  const h = sheets.Links.rows[0];
+  assert.match(sheets.Links.rows[1][h.indexOf('notes')], /confirmed by Vinyl Shop.*catalogue number/);
+});
+
+test('no mark when the mail is a promo, is for another release, comes from another domain, or predates the click', () => {
+  const cases = [
+    { from: 'promo@vinylshop.com', subject: 'New promos this week', body: 'SB-001 Spirit Blue is back' },
+    { from: 'orders@vinylshop.com', subject: 'Order confirmation #7', body: '1 x XY-999 Some Other Record' },
+    { from: 'orders@evil.com', subject: 'Order confirmation #7', body: 'SB-001 Spirit Blue' },
+    { from: 'orders@vinylshop.com', subject: 'Order confirmation #7', body: 'SB-001 Spirit Blue', date: '2026-12-15T08:00:00Z' },
+  ];
+  for (const c of cases) {
+    const { ctx, sheets, db } = waitingBackend([c]);
+    ctx.confirmWebOrders_(db());
+    assert.equal(statusOf(sheets), 'open', JSON.stringify(c));
+  }
+});
+
+test('reopen forgets the waiting web order, so a later confirmation does not close it', () => {
+  const { ctx, sheets, db } = waitingBackend([{ from: 'orders@vinylshop.com', subject: 'Order confirmation #1', body: 'SB-001' }]);
+  ctx.api_act('a', 'reopen');
+  ctx.confirmWebOrders_(db());
+  assert.equal(statusOf(sheets), 'open');
 });
