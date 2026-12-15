@@ -8,9 +8,13 @@
  */
 
 var CFG = {
+  // Shops are set in the "Shops" sheet (menu Inbox → Set up shops). SHOP is only the fallback while that sheet is empty.
   SHOP: ['ultrasuonirecord@gmail.com', 'ultrasuonirecord@fastwebnet.it'],
   LOOKBACK_DAYS: 21,
-  // Genre mailings are kept only if the thread carries one of these labels (personal "marco" emails always kept).
+  // Optional Gmail filters. With TASTE_LABELS = [] there is one inbox: every mail from a shop is kept.
+  // Otherwise genre mailings are kept only if the thread carries one of these labels, plus emails whose subject
+  // contains PERSONAL_WORD (a tip meant for you; '' = none).
+  PERSONAL_WORD: 'marco',
   TASTE_LABELS: ['_us/deeptechno', '_us/dubtechno', '_us/minimal', '_us/dubhouse', '_us/psychedelictechno',
     '_us/z_general/.house', '_us/z_general/.deephouse', '_us/z_general/.dub', '_us/z_general/.progressivehouse',
     '_us/progressive', '_us/z_general/.tech-house'],
@@ -23,7 +27,7 @@ var CFG = {
 
 var LINK_COLS = ['id', 'status', 'url', 'host', 'kind', 'title', 'context', 'catno', 'genres', 'personal', 'priority',
   'image', 'deejay_url', 'mp3s', 'deejay_mp3s', 'thread_ids', 'msg_id', 'received', 'subject', 'resolved_at',
-  'decided_at', 'draft_id', 'notes'];
+  'decided_at', 'draft_id', 'notes', 'shop'];
 var OPEN = 'open', DONE = ['ordered', 'skipped'];
 
 /* ============================== setup ============================== */
@@ -46,6 +50,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Inbox')
     .addItem('Sync now', 'syncInbox')
     .addItem('Re-resolve previews (all open)', 'reresolveOpen')
+    .addItem('Set up shops (who sends releases, how you order)', 'setupShops')
     .addItem('Setup / reinstall trigger', 'setupInbox')
     .addItem('Create API key', 'apiCreateKey')
     .addToUi();
@@ -66,20 +71,23 @@ function syncInbox() {
 }
 
 function ingest_(db, t0) {
-  var from = '(' + CFG.SHOP.map(function (a) { return 'from:' + a; }).join(' OR ') + ')';
+  var shops = shops_();
+  if (!shops.length) return;
+  var from = '(' + shops.map(function (a) { return 'from:' + a.email; }).join(' OR ') + ')';
   var q = from + ' -subject:totale newer_than:' + CFG.LOOKBACK_DAYS + 'd';
   var threads = GmailApp.search(q, 0, CFG.MAX_THREADS_PER_RUN);
   var ord = orderedSets_(), orderedThreads = ord.threads, orderedLinks = ord.links;
   threads.forEach(function (t) {
     if (Date.now() - t0 > CFG.MAX_RUN_MS / 2) return;
     var labels = t.getLabels().map(function (l) { return l.getName(); });
-    var personal = /marco/i.test(t.getFirstMessageSubject());
-    var taste = labels.some(function (n) { return CFG.TASTE_LABELS.indexOf(n) >= 0; });
-    if (!personal && !taste) return;
+    var kt = P.keepThread(CFG.TASTE_LABELS, CFG.PERSONAL_WORD, labels, t.getFirstMessageSubject());
+    var personal = kt.personal;
+    if (!kt.keep) return;
     var genres = P.genresFromLabels(labels, CFG.NON_GENRE).join(' / ');
     var priority = labels.indexOf('_us/_priority') >= 0 ? 'yes' : '';
     t.getMessages().forEach(function (m) {
-      if (!isShop_(m.getFrom())) return;
+      var shop = P.shopFor(shops, m.getFrom());
+      if (!shop) return;
       var own = P.ownText(m.getPlainBody());
       P.extractUrls(own).forEach(function (u) {
         var id = P.linkId(u), cur = db.get(id);
@@ -89,7 +97,7 @@ function ingest_(db, t0) {
           id: id, status: done ? 'ordered' : OPEN, url: u, host: P.hostOf(u), kind: P.kindOf(u),
           context: P.contextFor(own, u), catno: P.guessCatno([P.contextFor(own, u), u]), genres: genres,
           personal: personal ? 'yes' : '', priority: priority, thread_ids: t.getId(), msg_id: m.getId(),
-          received: m.getDate(), subject: m.getSubject(),
+          received: m.getDate(), subject: m.getSubject(), shop: shop.email,
           notes: orderedLinks[id] ? 'ordered via email: ' + orderedLinks[id] : orderedThreads[t.getId()] ? 'you already replied "ordino" in this thread' : '',
         });
       });
@@ -114,10 +122,12 @@ function ingest_(db, t0) {
  */
 function orderedSets_() {
   var out = { threads: {}, links: {} };
-  var q = 'in:sent (' + CFG.SHOP.map(function (a) { return 'to:' + a; }).join(' OR ') + ') newer_than:' + (CFG.LOOKBACK_DAYS + 60) + 'd';
+  var shops = shops_().filter(function (a) { return a.order === 'mail'; });     // web shops have no "ordino" mails
+  if (!shops.length) return out;
+  var q = 'in:sent (' + shops.map(function (a) { return 'to:' + a.email; }).join(' OR ') + ') newer_than:' + (CFG.LOOKBACK_DAYS + 60) + 'd';
   GmailApp.search(q, 0, 300).forEach(function (t) {
     t.getMessages().forEach(function (m) {
-      if (isShop_(m.getFrom())) return;
+      if (P.shopFor(shops, m.getFrom())) return;
       var body = m.getPlainBody();
       if (!P.isOrderText(P.ownText(body))) return;
       out.threads[t.getId()] = 1;
@@ -226,6 +236,8 @@ function doGet() {
 function api_list() {
   var db = new LinkDb_();
   var rows = db.rows().filter(function (r) { return r.status !== 'superseded'; });
+  var shops = shops_(), byEmail = {};
+  shops.forEach(function (a) { byEmail[a.email] = a; });
   var live = rows.filter(function (r) { return r.status === OPEN || r.status === 'wishlist'; });
   var done = rows.filter(function (r) { return DONE.indexOf(r.status) >= 0; })
     .sort(function (a, b) { return +new Date(b.decided_at || 0) - +new Date(a.decided_at || 0); }).slice(0, 50);
@@ -238,7 +250,8 @@ function api_list() {
         title: s(r.title || r.context || r.url), context: s(r.context), catno: s(r.catno), genres: s(r.genres),
         personal: r.personal === 'yes', priority: r.priority === 'yes', image: s(r.image), deejay_url: s(r.deejay_url),
         received: r.received ? new Date(r.received).toISOString() : '', subject: s(r.subject), msg_id: s(r.msg_id),
-        hasDeejay: !!r.deejay_mp3s, notes: s(r.notes) };
+        hasDeejay: !!r.deejay_mp3s, notes: s(r.notes),
+        shop: byEmail[r.shop] ? byEmail[r.shop].name : '', orderVia: byEmail[r.shop] && byEmail[r.shop].order === 'web' ? 'web' : 'mail' };
     }),
   };
 }
@@ -310,7 +323,12 @@ function api_act(id, action) {
     var db = new LinkDb_(), r = db.get(id);
     if (!r) throw new Error('unknown link ' + id);
     var out = { id: id, archived: [], unarchived: [] };
-    if (action === 'order') {
+    var shop = action === 'order' ? shopOf_(r) : null;
+    if (action === 'order' && shop && shop.order === 'web') {
+      // web shop: nothing is mailed; the browser goes to the shop to put the release in the cart
+      out.web = P.cartUrl(shop, r, fetch_); out.shop = shop.name;
+      r.status = 'ordered'; r.notes = trim_((r.notes ? r.notes + ' | ' : '') + 'order opened on ' + shop.name);
+    } else if (action === 'order') {
       var send = PropertiesService.getScriptProperties().getProperty('SEND_ORDERS') === 'true';
       var msg = GmailApp.getMessageById(r.msg_id);
       var body = P.orderBody(r.url);
@@ -357,6 +375,11 @@ function LinkDb_() {
   var sh = sheet_('Links');
   if (sh.getLastRow() === 0) sh.getRange(1, 1, 1, LINK_COLS.length).setValues([LINK_COLS]);
   var v = sh.getDataRange().getValues(), head = v[0];
+  var missing = LINK_COLS.filter(function (c) { return head.indexOf(c) < 0; });
+  if (missing.length) {                                           // a new column since this sheet was made: append it, never reorder
+    sh.getRange(1, head.length + 1, 1, missing.length).setValues([missing]).setFontWeight('bold');
+    head = head.concat(missing);
+  }
   var byId = {}, list = [], dirty = {}, added = [];
   v.slice(1).forEach(function (row, i) {
     if (!row[0]) return;
@@ -392,7 +415,37 @@ function sheet_(name) {
   var ss = SpreadsheetApp.getActive();
   return ss.getSheetByName(name) || ss.insertSheet(name);
 }
-function isShop_(from) { from = String(from).toLowerCase(); return CFG.SHOP.some(function (a) { return from.indexOf(a) >= 0; }); }
+/**
+ * Shops from the "Shops" sheet (email | name | order: mail or web | cart: for web, empty / shopify / a template).
+ * While the sheet is empty the shops of CFG.SHOP are used, all ordered by mail.
+ */
+function shops_() {
+  var sh = SpreadsheetApp.getActive().getSheetByName('Shops');
+  var rows = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues() : [];
+  var list = P.parseShops(rows);
+  return list.length ? list : P.parseShops(CFG.SHOP.map(function (e) { return [e, '', 'mail', '']; }));
+}
+
+/** The shop a stored link came from: the saved address, or for older rows the sender of its mail. */
+function shopOf_(r) {
+  var shops = shops_();
+  if (r.shop) return P.shopFor(shops, r.shop);
+  try { return P.shopFor(shops, GmailApp.getMessageById(r.msg_id).getFrom()); } catch (e) { return null; }
+}
+
+/** Menu Inbox → Set up shops: creates the "Shops" sheet (filled from CFG.SHOP the first time) so shops can be edited in the sheet. */
+function setupShops() {
+  var ss = SpreadsheetApp.getActive(), sh = ss.getSheetByName('Shops');
+  if (!sh) {
+    sh = ss.insertSheet('Shops');
+    sh.getRange(1, 1, 1, 4).setValues([['email', 'name', 'order (mail or web)', 'cart (web only: empty = open the release page, shopify, or a URL with {url} {catno} {title})']]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    var seed = CFG.SHOP.map(function (e) { return [e, '', 'mail', '']; });
+    if (seed.length) sh.getRange(2, 1, seed.length, 4).setValues(seed);
+  }
+  SpreadsheetApp.getUi().alert('Shops sheet ready',
+    'One row per shop that mails you releases. order = mail (you reply "ordino" in the thread) or web (the Order button opens the shop page).', SpreadsheetApp.getUi().ButtonSet.OK);
+}
 function lines_(s) { return String(s || '').split(/\n/).map(function (x) { return x.trim(); }).filter(String); }
 function trim_(s) { return String(s).slice(0, 500); }
 function trackName_(u, i) {

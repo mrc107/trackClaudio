@@ -279,6 +279,65 @@ var P = (function () {
     return out;
   }
 
+  /* ---------- shops: who sends releases, and how you order from them ---------- */
+
+  /**
+   * Rows of the "Shops" sheet [[email, name, order, cart], ...] → shops. `order` is "mail" (reply "ordino" in the
+   * thread, the default) or "web" (open the shop's page to add the release to the cart). `cart` only matters for web:
+   * empty = open the release page, "shopify" = add straight to the Shopify cart, or a template with {url} {catno} {title}.
+   */
+  function parseShops(rows) {
+    var out = [], seen = {};
+    (rows || []).forEach(function (r) {
+      var email = String(r[0] || '').trim().toLowerCase();
+      if (!email || email.indexOf('@') < 0 || /\s/.test(email) || seen[email]) return;
+      seen[email] = 1;
+      var order = String(r[2] || '').trim().toLowerCase() === 'web' ? 'web' : 'mail';
+      out.push({ email: email, name: String(r[1] || '').trim() || email.split('@')[1], order: order, cart: String(r[3] || '').trim() });
+    });
+    return out;
+  }
+
+  /** The shop a "From:" header belongs to (the address may sit inside "Name <a@b.c>"), or null. */
+  function shopFor(shops, from) {
+    from = String(from || '').toLowerCase();
+    for (var i = 0; i < shops.length; i++) if (from.indexOf(shops[i].email) >= 0) return shops[i];
+    return null;
+  }
+
+  /**
+   * Should a mail thread land in the inbox? With no genre labels configured (a DJ without Gmail filters) every mail from a shop does.
+   * With labels configured, only threads carrying one of them, or whose subject contains `personalWord`.
+   */
+  function keepThread(tasteLabels, personalWord, labels, subject) {
+    var personal = !!personalWord && String(subject || '').toLowerCase().indexOf(String(personalWord).toLowerCase()) >= 0;
+    if (!tasteLabels || !tasteLabels.length) return { keep: true, personal: personal };
+    var taste = (labels || []).some(function (n) { return tasteLabels.indexOf(n) >= 0; });
+    return { keep: personal || taste, personal: personal };
+  }
+
+  /**
+   * Where the "Order" button sends the browser for a web shop. `getText(url)` returns the page text or '' (injected so this
+   * stays testable). Falls back to the release page, which always works, whatever the shop software.
+   */
+  function cartUrl(shop, rec, getText) {
+    var url = String(rec.url || ''), cart = String((shop && shop.cart) || '').trim();
+    if (!cart) return url;
+    if (cart.toLowerCase() === 'shopify') {
+      var m = url.match(/^(https?:\/\/[^\/]+)\/(?:[^?#]*\/)?products\/([^\/?#]+)/i);
+      if (!m) return url;
+      try {
+        var j = JSON.parse(getText(m[1] + '/products/' + m[2] + '.js') || 'null');
+        var v = j && j.variants && (j.variants.filter(function (x) { return x.available; })[0] || j.variants[0]);
+        if (v && v.id) return m[1] + '/cart/' + v.id + ':1';
+      } catch (e) {}
+      return url;
+    }
+    var q = encodeURIComponent;
+    return cart.replace(/\{url\}/g, q(url)).replace(/\{rawurl\}/g, url)
+      .replace(/\{catno\}/g, q(rec.catno || '')).replace(/\{title\}/g, q(rec.title || ''));
+  }
+
   /** Ordered list of playable sources for a card: deejay.de first when found, then the original link. */
   function rankSources(rec) {
     var list = [];
@@ -418,6 +477,7 @@ var P = (function () {
     snippetTitle: snippetTitle, isOrderText: isOrderText, orderedUrls: orderedUrls, orderBody: orderBody,
     slugTitle: slugTitle, genresFromLabels: genresFromLabels, rankSources: rankSources, decodeEntities: decodeEntities,
     escapeHtml: escapeHtml, stripMarkup: stripMarkup,
+    parseShops: parseShops, shopFor: shopFor, keepThread: keepThread, cartUrl: cartUrl,
   };
 })();
 

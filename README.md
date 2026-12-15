@@ -34,10 +34,10 @@ The pages live in `site/` as plain static files (`index.html`, `arrivals.html`, 
 ## What it does
 
 **Inbox** (`Code.js`, `site/index.html`)
-- Every 30 minutes `syncInbox()` reads the shop's emails from Gmail (last 21 days), keeps the genre mailings that carry one of your taste labels, plus any personal email, and extracts the preview links.
+- Every 30 minutes `syncInbox()` reads the emails of your shops from Gmail (last 21 days) and extracts the preview links. The shops are listed in the `Shops` tab (see [Shops and ordering](#shops-and-ordering)). With no Gmail filters set up, every mail from a shop goes into one inbox; the owner's setup keeps only genre mailings with a taste label, plus personal emails.
 - Each link becomes one row in the `Links` tab, and its preview is resolved: Bandcamp, deejay.de, Clone, YouTube and so on.
 - The website shows the links as cards with a player and a pitch fader. Each card has three buttons:
-  - **Ordina**: creates a draft reply "ordino" + the promo link in the original thread. It sends the reply only if `SEND_ORDERS` is `true`.
+  - **Ordina**: for a shop that orders by mail, creates a draft reply "ordino" + the promo link in the original thread (it sends the reply only if `SEND_ORDERS` is `true`). For a shop that orders on the web, opens the shop in a new tab, on the release's cart.
   - **Wishlist**: keeps the record for later.
   - **Skip**: dismisses it.
 - Once every link in a thread is decided, the thread is archived in Gmail. **Reopen** undoes it, deleting the draft and moving the thread back to the inbox.
@@ -50,6 +50,25 @@ The pages live in `site/` as plain static files (`index.html`, `arrivals.html`, 
 **Etichette** (button on the Arrivi page, `site/arrivals.html`, runs on the Mac, see [Labels](#labels-companion-app-on-the-mac))
 - After "Aggiungi a Discogs", the **Etichette** button opens the local labels service for the ticked releases. It checks which
   tracks have no BPM, lets you record and compute them from the turntable if you want, then makes the shelf labels.
+
+## Shops and ordering
+
+Menu **Inbox → Set up shops** creates the `Shops` tab, one row per shop that mails you releases:
+
+| email | name | order | cart |
+|---|---|---|---|
+| `promos@myshop.com` | My Shop | `mail` | |
+| `news@webshop.com` | Web Shop | `web` | `shopify` |
+
+- **order = `mail`** (the default): Ordina creates the "ordino" reply in the shop's thread, as always.
+- **order = `web`**: Ordina marks the card as ordered and opens the shop in a new tab. **cart** says where to:
+  - empty: the release's own page (works with any shop, you press "add to cart" there);
+  - `shopify`: for Shopify shops, the release is added to the cart and you land on it (it falls back to the release page if the page can't be read);
+  - a template, for other shops: a URL with `{url}`, `{catno}`, `{title}` filled in (and escaped), for example `https://shop.com/search?q={catno}`.
+- While the tab is empty, the addresses in `CFG.SHOP` (`Code.js`) are used, all ordered by mail: that is how the owner's setup keeps working.
+- Genre filters are optional: with `CFG.TASTE_LABELS = []` and `CFG.PERSONAL_WORD = ''` there is one inbox and no Gmail labels are needed.
+
+Still personal to the owner, to change when someone else installs it: `ARR.DISCOGS_USER` (`arrivals.js`), `.clasp.json` (script id), `BACKEND_URL` in `wrangler.jsonc`, the sender format that `Parse.js` understands, and `CFG.SHOP`/`TASTE_LABELS`/`PERSONAL_WORD` in `Code.js`.
 
 **Parse** (`Parse.js`)
 - Pure helper functions (URL cleaning, link kinds, Bandcamp parsing, order text). They use no Google services, so they run in Node and are unit-tested.

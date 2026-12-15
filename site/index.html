@@ -192,7 +192,7 @@ function render() {
         ${c.price ? `<span class="tag price" title="${esc(c.price_src)}">${esc(money(c.price, c.currency))}</span>` : ''}<a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">${esc(c.host)} ↗</a><span>${esc(d)}</span>${c.status !== 'open' ? `<span>· ${esc(c.status)}</span>` : ''}</div></div>
       <div class="acts">${c.status === 'ordered' || c.status === 'skipped'
         ? `<button class="btn" data-a="reopen">Reopen</button>`
-        : `<button class="btn o" data-a="order">Order</button><button class="btn w" data-a="wishlist" aria-pressed="${c.status === 'wishlist'}">Wishlist</button><button class="btn" data-a="skip">Skip</button>`}</div>
+        : `<button class="btn o" data-a="order"${c.orderVia === 'web' ? ' title="Opens ' + esc(c.shop || 'the shop') + ' to add it to the cart"' : ''}>Order${c.orderVia === 'web' ? ' ↗' : ''}</button><button class="btn w" data-a="wishlist" aria-pressed="${c.status === 'wishlist'}">Wishlist</button><button class="btn" data-a="skip">Skip</button>`}</div>
       <div class="detail" id="d${i}"></div></article>`;
   }).join('');
   if (sel >= view.length) sel = view.length - 1;
@@ -303,13 +303,17 @@ function act(i, a) {
   c.status = a === 'order' ? 'ordered' : a === 'skip' ? 'skipped' : a === 'wishlist' ? (prev === 'wishlist' ? 'open' : 'wishlist') : 'open';
   const action = a === 'wishlist' && prev === 'wishlist' ? 'reopen' : a;
   lastAct = { id: c.id, prev };
+  // A web shop: the browser must open the shop page. The tab is opened now, inside the click (otherwise popup blockers stop it), and pointed at the cart when the answer comes.
+  const shopTab = a === 'order' && c.orderVia === 'web' ? window.open('', '_blank') : null;
   render(); chips(); if (sel >= 0) select(Math.min(i, view.length - 1));
   gs('api_act', c.id, action).then(r => {
-    const parts = [a === 'order' ? (r.sent ? 'Order sent' : '"ordino" draft created') : a === 'skip' ? 'Skipped' : a === 'reopen' ? 'Reopened' : 'Wishlist updated'];
+    if (shopTab) { if (r.web) shopTab.location.href = r.web; else shopTab.close(); }
+    else if (r.web) window.open(r.web, '_blank');
+    const parts = [a === 'order' ? (r.web ? 'Opened ' + (r.shop || 'the shop') + ' to order' + (c.orderVia === 'web' && !shopTab ? ' (blocked? allow pop-ups for this site)' : '') : r.sent ? 'Order sent' : '"ordino" draft created') : a === 'skip' ? 'Skipped' : a === 'reopen' ? 'Reopened' : 'Wishlist updated'];
     if (r.archived.length) parts.push('archived: ' + r.archived.join(', '));
     if (r.unarchived && r.unarchived.length) parts.push('moved back to inbox: ' + r.unarchived.join(', '));
     toast(parts.join(' · '), a !== 'reopen');
-  }).catch(e => { c.status = prev; render(); chips(); toast('Error: ' + e.message, false); });
+  }).catch(e => { if (shopTab) shopTab.close(); c.status = prev; render(); chips(); toast('Error: ' + e.message, false); });
 }
 function undo() {
   if (!lastAct) return;
