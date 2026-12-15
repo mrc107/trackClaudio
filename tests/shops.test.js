@@ -77,3 +77,29 @@ test('mentionsRelease: link, catalogue number or title, and not just any word', 
   assert.equal(P.mentionsRelease('XY-999 Other', { ...rec, catno: 'SB1' }), '', 'catalogue numbers under 4 characters are not trusted');
   assert.equal(P.mentionsRelease('Perfect', { url: '', catno: '', title: 'Perfect' }), '', 'a one-word title is not enough');
 });
+
+test('cartUrl never returns anything but a web address', () => {
+  assert.equal(P.cartUrl({ cart: 'https://shop.com/s?q={catno}' }, { url: 'https://a.com/x', catno: 'A1' }), 'https://shop.com/s?q=A1');
+  assert.equal(P.cartUrl({ cart: 'javascript:alert({title})' }, { url: 'https://a.com/x', title: 't' }), 'https://a.com/x');
+  assert.equal(P.cartUrl({ cart: 'data:text/html,{url}' }, { url: 'https://a.com/x' }), 'https://a.com/x');
+});
+
+test('validateSettings: clean input passes and is normalised', () => {
+  const r = P.validateSettings({ shops: [{ email: ' Shop@X.com ', name: '', order: 'WEB', cart: 'Shopify' }, { email: '', name: '' }],
+    tasteLabels: [' a ', '', 'b'], personalWord: ' dj ', discogsUser: 'my.user-1' });
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.settings, { shops: [{ email: 'shop@x.com', name: 'x.com', order: 'web', cart: 'shopify' }], tasteLabels: ['a', 'b'], personalWord: 'dj', discogsUser: 'my.user-1' });
+});
+
+test('validateSettings: bad email, duplicate, bad order, unsafe cart and bad Discogs user are reported', () => {
+  const r = P.validateSettings({ shops: [
+    { email: 'nope', order: 'mail' }, { email: 'a@b.com', order: 'mail' }, { email: 'A@b.com', order: 'mail' },
+    { email: 'c@d.com', order: 'fax' }, { email: 'e@f.com', order: 'web', cart: 'javascript:alert(1)' }], discogsUser: 'bad user!' });
+  assert.equal(r.errors.length, 5);
+  assert.deepEqual(r.settings.shops.map(s => s.email), ['a@b.com']);
+});
+
+test('validateSettings: mail shops drop the cart; empty input is valid and empty', () => {
+  assert.equal(P.validateSettings({ shops: [{ email: 'a@b.com', order: 'mail', cart: 'https://x.com' }] }).settings.shops[0].cart, '');
+  assert.deepEqual(P.validateSettings(undefined), { errors: [], settings: { shops: [], tasteLabels: [], personalWord: '', discogsUser: '' } });
+});

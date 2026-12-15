@@ -22,22 +22,25 @@ function fakeSheet(rows) {
   return sh;
 }
 
-function backend({ shopRows, linkRows }) {
-  const sheets = { Links: fakeSheet(linkRows), Shops: shopRows ? fakeSheet(shopRows) : undefined };
+function backend({ shopRows, settings, linkRows }) {
+  const sheets = { Links: fakeSheet(linkRows) };
+  const props = {};
+  if (shopRows) settings = { shops: shopRows.slice(1).map(r => ({ email: r[0], name: r[1], order: r[2], cart: r[3] })), tasteLabels: [], personalWord: '', discogsUser: 'me', ...settings };
+  if (settings) props.SETTINGS = JSON.stringify(settings);
   const sent = { drafts: 0, replies: 0 };
   const msg = { createDraftReply: () => { sent.drafts++; return { getId: () => 'd1' }; }, reply: () => { sent.replies++; }, getFrom: () => 'x' };
   const ctx = {
     console, Date, JSON, Math, String, Object, Array, RegExp, Error, Number, encodeURIComponent, decodeURIComponent,
     SpreadsheetApp: { getActive: () => ({ getSheetByName: n => sheets[n], insertSheet: n => (sheets[n] = fakeSheet([])) }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: () => 'false', setProperty() {} }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : k === 'SEND_ORDERS' ? 'false' : null), setProperty: (k, v) => { props[k] = v; } }) },
     GmailApp: { getMessageById: () => msg, getThreadById: () => null },
     UrlFetchApp: { fetch: () => ({ getResponseCode: () => 404, getContentText: () => '' }) },
     CacheService: {}, ContentService: {}, ScriptApp: {}, Utilities: {},
   };
   vm.createContext(ctx);
-  for (const f of ['Parse.js', 'Code.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx, { filename: f });
-  return { ctx, sheets, sent };
+  for (const f of ['Parse.js', 'arrivals.js', 'Code.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx, { filename: f });
+  return { ctx, sheets, sent, props };
 }
 
 const HEAD = ['id', 'status', 'url', 'host', 'kind', 'title', 'context', 'catno', 'genres', 'personal', 'priority', 'image',
@@ -76,30 +79,56 @@ test('mail shop: Order still creates the "ordino" draft (unchanged behaviour)', 
   assert.equal(sent.drafts, 1);
 });
 
-test('no Shops sheet: the old CFG.SHOP addresses still work, as mail shops', () => {
+test('settings never saved: the owner\'s CFG values apply and the site is told to run setup', () => {
   const { ctx } = backend({ linkRows: [HEAD] });
-  const shops = ctx.shops_();
-  assert.ok(shops.length >= 1 && shops.every(s => s.order === 'mail'));
+  const st = ctx.api_getSettings();
+  assert.equal(st.saved, false);
+  assert.ok(st.shops.length >= 1 && st.shops.every(x => x.order === 'mail'));
+  assert.equal(ctx.api_list().setup, true);
 });
 
-test('setupShops creates the sheet filled from the old config only once', () => {
-  const { ctx, sheets } = backend({ linkRows: [HEAD] });
-  ctx.SpreadsheetApp.getUi = () => ({ alert() {}, ButtonSet: { OK: 1 } });
-  ctx.setupShops();
-  const n = sheets.Shops.rows.length;
-  assert.ok(n >= 2);
-  sheets.Shops.rows.push(['own@shop.com', 'Own', 'web', '']);
-  ctx.setupShops();
-  assert.equal(sheets.Shops.rows.length, n + 1);
+test('saving settings stores them, validates first, and stops the setup prompt', () => {
+  const { ctx, props } = backend({ linkRows: [HEAD] });
+  const out = ctx.api_saveSettings({ shops: [{ email: 'A@B.com', order: 'web', cart: 'shopify' }], tasteLabels: [], personalWord: '', discogsUser: 'me' });
+  assert.equal(out.saved, true);
+  assert.deepEqual(JSON.parse(props.SETTINGS).shops, [{ email: 'a@b.com', name: 'b.com', order: 'web', cart: 'shopify' }]);
+  assert.equal(ctx.api_list().setup, false);
+  assert.throws(() => ctx.api_saveSettings({ shops: [{ email: 'nope', order: 'mail' }] }), /not an email/);
+  assert.equal(JSON.parse(props.SETTINGS).shops.length, 1, 'a rejected save changes nothing');
+});
+
+test('saved settings replace the CFG fallback completely (an empty shop list means no shops)', () => {
+  const { ctx } = backend({ settings: { shops: [], tasteLabels: [], personalWord: '', discogsUser: 'me' }, linkRows: [HEAD] });
+  assert.equal(ctx.shops_().length, 0);
+});
+
+test('the Discogs user comes from the settings, and an empty one is explained', () => {
+  const { ctx } = backend({ settings: { shops: [], discogsUser: '' }, linkRows: [HEAD] });
+  assert.throws(() => ctx.discogsUser_(), /Settings/);
+  const b = backend({ settings: { shops: [], discogsUser: 'someone' }, linkRows: [HEAD] });
+  assert.equal(b.ctx.discogsUser_(), 'someone');
+});
+
+test('install wizard adds a shop to the settings, and again without losing the first', () => {
+  const { ctx, props } = backend({ linkRows: [HEAD] });
+  const answers = [['x@one.com', 'YES'], ['y@two.com', 'NO']];
+  let cur;
+  ctx.SpreadsheetApp.getUi = () => ({
+    ButtonSet: { OK_CANCEL: 1, YES_NO_CANCEL: 2, OK: 3 }, Button: { OK: 'OK', YES: 'YES', NO: 'NO', CANCEL: 'CANCEL', CLOSE: 'CLOSE' },
+    prompt: () => { cur = answers.shift(); return { getSelectedButton: () => 'OK', getResponseText: () => cur[0] }; },
+    alert: (t) => (t.startsWith('Add a shop (2/3)') ? cur[1] : 'OK'),
+  });
+  assert.equal(ctx.addShopWizard(), true);
+  assert.equal(ctx.addShopWizard(), true);
+  assert.deepEqual(JSON.parse(props.SETTINGS).shops.map(x => x.email + ':' + x.order), ['x@one.com:mail', 'y@two.com:web']);
 });
 
 function ingestWith(tasteLabels, labels, subject) {
   const shops = [['email', 'name', 'order', 'cart'], ['promo@vinylshop.com', 'Vinyl Shop', 'web', ''], ['other@else.com', 'Else', 'mail', '']];
-  const { ctx, sheets } = backend({ shopRows: shops, linkRows: [HEAD] });
+  const { ctx, sheets } = backend({ shopRows: shops, settings: { tasteLabels }, linkRows: [HEAD] });
   const m = (from) => ({ getFrom: () => from, getPlainBody: () => 'New in: https://vinylshop.com/products/lp1\n', getId: () => 'm1', getDate: () => new Date(), getSubject: () => subject });
   const thread = { getId: () => 't1', getLabels: () => labels.map(n => ({ getName: () => n })), getFirstMessageSubject: () => subject, getMessages: () => [m('Vinyl Shop <promo@vinylshop.com>')] };
   ctx.GmailApp.search = q => (q.startsWith('in:sent') ? [] : [thread]);
-  ctx.CFG.TASTE_LABELS = tasteLabels;
   ctx.ingest_(new ctx.LinkDb_(), Date.now());
   return sheets.Links.rows;
 }

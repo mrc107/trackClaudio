@@ -334,8 +334,34 @@ var P = (function () {
       return url;
     }
     var q = encodeURIComponent;
-    return cart.replace(/\{url\}/g, q(url)).replace(/\{rawurl\}/g, url)
+    var out = cart.replace(/\{url\}/g, q(url)).replace(/\{rawurl\}/g, url)
       .replace(/\{catno\}/g, q(rec.catno || '')).replace(/\{title\}/g, q(rec.title || ''));
+    return /^https?:\/\/[^\s]+$/i.test(out) ? out : url;           // never anything but a web address (no javascript: or data:)
+  }
+
+  /**
+   * Checks what the Settings page sends. Returns { settings, errors }: settings holds only clean values; any error means "do not save".
+   * shops: [{email, name, order: mail|web, cart}], tasteLabels: [Gmail label names], personalWord, discogsUser.
+   */
+  function validateSettings(input) {
+    var errors = [], inp = input || {}, seen = {}, shops = [];
+    var str = function (v, max) { return String(v === undefined || v === null ? '' : v).trim().slice(0, max); };
+    (Array.isArray(inp.shops) ? inp.shops : []).slice(0, 50).forEach(function (s, i) {
+      var email = str(s && s.email, 120).toLowerCase(), n = 'Shop ' + (i + 1);
+      if (!email && !str(s && s.name, 80)) return;                                  // an untouched empty row
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { errors.push(n + ': "' + email + '" is not an email address'); return; }
+      if (seen[email]) { errors.push(n + ': ' + email + ' is listed twice'); return; }
+      seen[email] = 1;
+      var order = str(s.order, 10).toLowerCase();
+      if (order !== 'mail' && order !== 'web') { errors.push(n + ': order must be mail or web'); return; }
+      var cart = order === 'web' ? str(s.cart, 500) : '';
+      if (cart && cart.toLowerCase() !== 'shopify' && !/^https:\/\/[^\s]+$/i.test(cart)) { errors.push(n + ': cart must be empty, "shopify", or a https:// address'); return; }
+      shops.push({ email: email, name: str(s.name, 80) || email.split('@')[1], order: order, cart: cart.toLowerCase() === 'shopify' ? 'shopify' : cart });
+    });
+    var labels = (Array.isArray(inp.tasteLabels) ? inp.tasteLabels : []).map(function (l) { return str(l, 200); }).filter(String).slice(0, 100);
+    var user = str(inp.discogsUser, 60);
+    if (user && !/^[A-Za-z0-9._-]+$/.test(user)) errors.push('Discogs user may only contain letters, digits, dot, dash and underscore');
+    return { errors: errors, settings: { shops: shops, tasteLabels: labels, personalWord: str(inp.personalWord, 40), discogsUser: user } };
   }
 
   /**
@@ -502,7 +528,7 @@ var P = (function () {
     slugTitle: slugTitle, genresFromLabels: genresFromLabels, rankSources: rankSources, decodeEntities: decodeEntities,
     escapeHtml: escapeHtml, stripMarkup: stripMarkup,
     isOrderConfirmation: isOrderConfirmation, mentionsRelease: mentionsRelease,
-    parseShops: parseShops, shopFor: shopFor, keepThread: keepThread, cartUrl: cartUrl,
+    validateSettings: validateSettings, parseShops: parseShops, shopFor: shopFor, keepThread: keepThread, cartUrl: cartUrl,
   };
 })();
 

@@ -113,7 +113,7 @@ function arr_add(rows) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    var user = encodeURIComponent(ARR.DISCOGS_USER), rel = releases_(), log = [], today = new Date();
+    var user = encodeURIComponent(discogsUser_()), rel = releases_(), log = [], today = new Date();
     rows.forEach(function (r) {
       if (!r.include || !r.discogs_id) return;
       var id = String(r.discogs_id).replace(/\D/g, '');

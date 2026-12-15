@@ -34,7 +34,7 @@ The pages live in `site/` as plain static files (`index.html`, `arrivals.html`, 
 ## What it does
 
 **Inbox** (`Code.js`, `site/index.html`)
-- Every 30 minutes `syncInbox()` reads the emails of your shops from Gmail (last 21 days) and extracts the preview links. The shops are listed in the `Shops` tab (see [Shops and ordering](#shops-and-ordering)). With no Gmail filters set up, every mail from a shop goes into one inbox; the owner's setup keeps only genre mailings with a taste label, plus personal emails.
+- Every 30 minutes `syncInbox()` reads the emails of your shops from Gmail (last 21 days) and extracts the preview links. The shops are set in Settings (see [Settings, shops and ordering](#settings-shops-and-ordering)). With no Gmail filters set up, every mail from a shop goes into one inbox; the owner's setup keeps only genre mailings with a taste label, plus personal emails.
 - Each link becomes one row in the `Links` tab, and its preview is resolved: Bandcamp, deejay.de, Clone, YouTube and so on.
 - The website shows the links as cards with a player and a pitch fader. Each card has three buttons:
   - **Order**: for a shop that orders by mail, creates a draft reply "ordino" + the promo link in the original thread (it sends the reply only if `SEND_ORDERS` is `true`). For a shop that orders on the web, opens the shop in a new tab, on the release's cart. The card is **not** marked ordered then: it shows "awaiting confirmation" until the shop's confirmation mail is found.
@@ -51,32 +51,33 @@ The pages live in `site/` as plain static files (`index.html`, `arrivals.html`, 
 - After "Add to Discogs", the **Labels** button opens the local labels service for the ticked releases. It checks which
   tracks have no BPM, lets you record and compute them from the turntable if you want, then makes the shelf labels.
 
-## Shops and ordering
+## Settings, shops and ordering
 
-Menu **Inbox → Set up shops** creates the `Shops` tab, one row per shop that mails you releases:
+Nobody edits a sheet to configure the app. Everything is set in two places and kept in the script's own storage:
 
-| email | name | order | cart |
-|---|---|---|---|
-| `promos@myshop.com` | My Shop | `mail` | |
-| `news@webshop.com` | Web Shop | `web` | `shopify` |
+- **Install:** the first run of **Inbox → Setup / reinstall trigger** asks for the first shop with plain dialogs (its email, then mail or web). **Inbox → Add a shop…** does the same later.
+- **Afterwards:** the website's **⚙️ Settings** page (`site/settings.html`): shops, Gmail labels, personal word, Discogs user, and the address of the Labels app (that last one is remembered in the browser, because it differs per computer). Save checks everything first and stores nothing if something is wrong.
 
-- **order = `mail`** (the default): Order creates the "ordino" reply in the shop's thread, as always.
-- **order = `web`**: Order opens the shop in a new tab and the card shows "awaiting confirmation". **cart** says where to:
+Until Settings has been saved once, the values in `CFG` (`Code.js`) apply (the owner's setup) and the Inbox shows a "First time here?" link to Settings. Opening Settings and pressing Save once makes the stored values the ones in force.
+
+**Shops** (Settings → Shops):
+- **Mail** (the default): Order creates the "ordino" reply in the shop's thread, as always.
+- **Web**: Order opens the shop in a new tab and the card shows "awaiting confirmation". **Cart** says where to:
   - empty: the release's own page (works with any shop, you press "add to cart" there);
   - `shopify`: for Shopify shops, the release is added to the cart and you land on it (it falls back to the release page if the page can't be read);
-  - a template, for other shops: a URL with `{url}`, `{catno}`, `{title}` filled in (and escaped), for example `https://shop.com/search?q={catno}`.
+  - an `https://` address for other shops, with `{url}`, `{catno}`, `{title}` filled in (and escaped), for example `https://shop.com/search?q={catno}`. Anything that is not a web address is refused.
 - A web order counts as **ordered only when proof arrives**. On every sync (30 min) the tracker looks for a mail that
-  1. comes from the shop's own domain (the part after `@` in the `email` column, so `orders@` or `noreply@` of the same shop work),
+  1. comes from the shop's own domain (the part after `@` of its email, so `orders@` or `noreply@` of the same shop work),
   2. was sent after you pressed Order,
   3. looks like an order confirmation (English, Italian, German, French or Spanish wording; a promo or a bare "your order" does not count), and
   4. mentions the release: its link, its catalogue number (4+ characters), or its title (2+ words, nearly all present).
 
   The card then becomes ordered and its notes say which mail and what matched. If a shop confirms from another domain, or the mail
   doesn't name the release, the card stays "awaiting confirmation": press Skip/Reopen, or order again. **Reopen** forgets the waiting order.
-- While the tab is empty, the addresses in `CFG.SHOP` (`Code.js`) are used, all ordered by mail: that is how the owner's setup keeps working.
-- Genre filters are optional: with `CFG.TASTE_LABELS = []` and `CFG.PERSONAL_WORD = ''` there is one inbox and no Gmail labels are needed.
 
-Still personal to the owner, to change when someone else installs it: `ARR.DISCOGS_USER` (`arrivals.js`), `.clasp.json` (script id), `BACKEND_URL` in `wrangler.jsonc`, the sender format that `Parse.js` understands, and `CFG.SHOP`/`TASTE_LABELS`/`PERSONAL_WORD` in `Code.js`.
+**Gmail labels** (optional): leave empty and every mail from your shops goes into one inbox. List label names to keep only those mailings; a **personal word** in a subject always keeps the mail.
+
+Still personal to the owner, to change when someone else installs it: `.clasp.json` (script id), `BACKEND_URL` in `wrangler.jsonc`, the sender format that `Parse.js` understands, and the starting values in `CFG` (`Code.js`) and `ARR.DISCOGS_USER` (`arrivals.js`), which a saved Settings page overrides.
 
 **Parse** (`Parse.js`)
 - Pure helper functions (URL cleaning, link kinds, Bandcamp parsing, order text). They use no Google services, so they run in Node and are unit-tested.

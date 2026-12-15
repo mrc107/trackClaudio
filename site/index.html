@@ -86,7 +86,7 @@ a.t{color:var(--ink);text-decoration:none;display:block}a.t:hover{text-decoratio
 <body>
 <header>
   <div class="top">
-    <h1>Ultrasuoni</h1><div class="views" role="tablist"><button class="chip" id="vInbox" aria-pressed="true">📥 Inbox</button><button class="chip" id="vTracker" aria-pressed="false">📋 Tracker</button><a class="chip" href="arrivals.html" aria-pressed="false">📦 Arrivals</a><a class="chip" href="totals.html" aria-pressed="false">🧾 Weekly totals</a></div><span class="count" id="count">loading…</span><span class="grow"></span>
+    <h1>Ultrasuoni</h1><div class="views" role="tablist"><button class="chip" id="vInbox" aria-pressed="true">📥 Inbox</button><button class="chip" id="vTracker" aria-pressed="false">📋 Tracker</button><a class="chip" href="arrivals.html" aria-pressed="false">📦 Arrivals</a><a class="chip" href="totals.html" aria-pressed="false">🧾 Weekly totals</a><a class="chip" href="settings.html" aria-pressed="false">⚙️ Settings</a></div><span class="count" id="count">loading…</span><span class="grow"></span>
     <input type="search" id="q" placeholder="Search artist, label, catno" aria-label="Search">
   </div>
   <div class="chips" id="chips" role="toolbar" aria-label="Filters"></div>
@@ -149,7 +149,7 @@ const money = (p, c) => p ? (({ EUR: '€', GBP: '£', USD: '$' })[c] || (c ? c 
 try { filter = localStorage.getItem('us_filter') || 'open'; } catch (e) {}
 
 function load() {
-  gs('api_list').then(d => { cards = d.cards; sendOrders = d.sendOrders; paintSend(); chips(); render(); })
+  gs('api_list').then(d => { cards = d.cards; sendOrders = d.sendOrders; paintSend(); chips(); render(); if (d.setup) $('list').insertAdjacentHTML('afterbegin', '<p class="empty"><a href="settings.html"><b>First time here?</b> Open Settings and add the shops that email you releases.</a></p>'); })
     .catch(e => { $('list').innerHTML = '<p class="empty">Error: ' + esc(e.message) + '</p>'; });
 }
 
