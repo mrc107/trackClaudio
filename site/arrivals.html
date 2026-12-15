@@ -234,7 +234,8 @@ async function lookAll() { for (let i = 0; i < rows.length; i++) { try { await l
 <script>
 </script>
 <script>
-var LABELS = String((window.DJADMIN && window.DJADMIN.LABELS_URL) || "").replace(/\/+$/, "");
+// the address is kept per computer (the Settings page stores it in this browser); config.js only supplies the default
+var LABELS = (function () { var o = localStorage.getItem("djadmin.labelsUrl"); return String(o === null ? ((window.DJADMIN && window.DJADMIN.LABELS_URL) || "") : o).replace(/\/+$/, ""); })();
 // Is the labels app running? A no-cors request cannot be read, but it fails when nothing listens, which is all we need.
 // Informational only: the button stays enabled (the check can fail wrongly on some browsers, e.g. mixed-content rules).
 async function labelsPing() {
@@ -251,7 +252,7 @@ function makeLabels() {
   var ids = todo.map(function (r) { return String(r.discogs_id).replace(/\D/g, ""); }).join(",");
   var url = LABELS + "/make?ids=" + ids;
   var w = window.open(url, "_blank");
-  say(w ? "The labels app tab has opened: press “Generate”." : "Tab blocked: open " + url + " (is the labels app running on this computer? see its README: ./setup.sh --apply --service)");
+  say(w ? "The labels app tab has opened: press “Generate”." : "Tab blocked: open " + url + " (is the labels app running on this computer? see its README: ./setup.sh --apply --service; address in Settings)");
 }
 </script>
 <script>
