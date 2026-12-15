@@ -70,7 +70,8 @@ Already ticked = the ones marked arrived/paid in the tracker. Untick whatever is
 <div class="bar">
  <button onclick="save()">Save</button>
  <button class="main" onclick="addToDiscogs()">Aggiungi a Discogs</button>
- <button onclick="makeLabels()" title="Generate the labels PDF on the Mac (labels_server.py must be running)">Labels</button>
+ <button id="labelsBtn" onclick="makeLabels()" title="Make the labels with the djadmin-labels app on this computer">Labels</button>
+ <span id="labelsState" style="font-size:12px;opacity:.7"></span>
 </div>
 <pre id="log" style="display:none"></pre>
 
@@ -233,14 +234,24 @@ async function lookAll() { for (let i = 0; i < rows.length; i++) { try { await l
 <script>
 </script>
 <script>
-var LABELS = "http://127.0.0.1:8766";
+var LABELS = String((window.DJADMIN && window.DJADMIN.LABELS_URL) || "").replace(/\/+$/, "");
+// Is the labels app running? A no-cors request cannot be read, but it fails when nothing listens, which is all we need.
+// Informational only: the button stays enabled (the check can fail wrongly on some browsers, e.g. mixed-content rules).
+async function labelsPing() {
+  var el = document.getElementById("labelsState");
+  if (!LABELS) { document.getElementById("labelsBtn").style.display = "none"; return; }
+  try { await fetch(LABELS + "/ping", { mode: "no-cors", cache: "no-store" }); el.textContent = "labels app: running"; }
+  catch (e) { el.textContent = "labels app: not reachable (is it running on this computer?)"; }
+}
+labelsPing();
 function makeLabels() {
+  if (!LABELS) { say("The labels app is not configured (LABELS_URL in site/config.js)."); return; }
   var todo = rows.filter(function (r) { return r.include && r.discogs_id; });
   if (!todo.length) { say("Tick at least one row with its release chosen (and add it to Discogs first)."); return; }
   var ids = todo.map(function (r) { return String(r.discogs_id).replace(/\D/g, ""); }).join(",");
   var url = LABELS + "/make?ids=" + ids;
   var w = window.open(url, "_blank");
-  say(w ? "The labels service tab has opened: press “Generate”." : "Tab blocked: open " + url + " (is the service running on the Mac? cd ~/Documents/labels/arrivals && .venv/bin/python labels_server.py)");
+  say(w ? "The labels app tab has opened: press “Generate”." : "Tab blocked: open " + url + " (is the labels app running on this computer? see its README: ./setup.sh --apply --service)");
 }
 </script>
 <script>
