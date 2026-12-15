@@ -78,11 +78,13 @@ Labels are **not** made here. They come from a separate, local-only project, [dj
 ```
 this website (site/arrivals.html)            the Mac (djadmin-labels)
  "Etichette" button  ── opens a tab ──►      http://127.0.0.1:8766/make?ids=<Discogs release ids>
- (LABELS = "http://127.0.0.1:8766")             1. checks which tracks have no BPM
+ (LABELS_URL in site/config.js)                1. checks which tracks have no BPM
                                                 2. optional: record the disc, compute the BPM, confirm it
                                                 3. makes the 51 x 29 shelf labels (info + BPM PDFs) and opens them in Preview
 ```
 
+* The address is `LABELS_URL` in `site/config.js` (empty = no labels app: the button is hidden). The page also pings the app and shows
+  "labels app: running / not reachable" next to the button; this is only a hint, the button always works.
 * The button only opens a tab. Nothing travels from this backend to the Mac, and the Mac service only answers requests from
   this site's page or its own page, on `127.0.0.1`. If the tab cannot load, the service is not running: start it with
   `cd ~/Documents/labels/arrivals && .venv/bin/python labels_server.py` (normally a LaunchAgent does it).
