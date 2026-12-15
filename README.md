@@ -101,7 +101,7 @@ Still personal to the owner, to change when someone else installs it: `.clasp.js
 ## Labels (companion app on the Mac)
 
 Labels are **not** made here. They come from a separate, local-only project, [djadmin-labels](https://github.com/mrc107/djadmin-labels)
-(`~/Documents/labels`), because they need the Mac: Docker for the generator, Rekordbox's database for BPMs, the DYMO printer.
+(`~/Documents/labels`), because they need the Mac: Docker for the generator (or Python alone on old Macs), Rekordbox's database for BPMs, the DYMO printer.
 
 ```
 this website (site/arrivals.html)            the Mac (djadmin-labels)
@@ -118,9 +118,16 @@ this website (site/arrivals.html)            the Mac (djadmin-labels)
   `cd ~/Documents/labels/arrivals && .venv/bin/python labels_server.py` (normally a LaunchAgent does it).
 * **Missing BPMs**: for tracks no source knows, the page offers to record 25 s from the turntable (microphone or line-in), shows
   the computed BPM with a confidence and lets you accept, retry, type it or skip. Accepted values go to
-  `arrivals/bpm_overrides.csv` in djadmin-labels with `source = mic`. This is new and not yet validated on real records.
+  `arrivals/bpm_overrides.csv` in djadmin-labels with `source = mic`, in its records file, and in the Discogs **BPM** field (`A1 120 mic`). This is new and not yet validated on real records.
+* **BPM methods are ranked** (Rekordbox analysis > microphone > Beatport > deejay.de > typed > older Discogs field > MusicBrainz). A track is only searched with methods
+  more precise than the one it already has, and a less precise BPM never replaces a better one.
 * The release IDs sent are the ones you ticked on the Arrivals page (the exact Discogs releases you picked), so labels always
   match the pressing you added.
+* **Standalone use** (not from this site): open `http://127.0.0.1:8766/` to paste release IDs, or `http://127.0.0.1:8766/collection` for the whole Discogs collection,
+  newest additions first, with tick boxes and the BPM state of each release. Releases ticked there go to the *Latest labels* shelf-plan cube, not *New arrivals*.
+* **Install on another Mac:** two packages on the [Releases page](https://github.com/mrc107/djadmin-labels/releases) of djadmin-labels, with a Discogs login in the installer:
+  the standard one (macOS 15+, Homebrew + Docker) and a legacy one for **macOS 10.13 – 14** (no Homebrew, no Docker, labels drawn by Python). Step by step:
+  [INSTALL.md](https://github.com/mrc107/djadmin-labels/blob/main/INSTALL.md). The legacy package is not yet tried on a real 10.13 / 13 machine.
 * Full description of the service, its routes and the label formats: the djadmin-labels README.
 
 ## Requirements
