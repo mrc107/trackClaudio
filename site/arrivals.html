@@ -69,7 +69,7 @@ Already ticked = the ones marked arrived/paid in the tracker. Untick whatever is
 
 <div class="bar">
  <button onclick="save()">Save</button>
- <button class="main" onclick="addToDiscogs()">Aggiungi a Discogs</button>
+ <button class="main" onclick="addToDiscogs()">Add to Discogs</button>
  <button onclick="makeLabels()" title="Generate the labels PDF on the Mac (labels_server.py must be running)">Labels</button>
 </div>
 <pre id="log" style="display:none"></pre>
@@ -240,7 +240,7 @@ function makeLabels() {
   var ids = todo.map(function (r) { return String(r.discogs_id).replace(/\D/g, ""); }).join(",");
   var url = LABELS + "/make?ids=" + ids;
   var w = window.open(url, "_blank");
-  say(w ? "The labels service tab has opened: press “Generate”." : "Tab blocked: open " + url + " (is the service running on the Mac? cd ~/Documents/labels/arrivals && .venv/bin/python labels_server.py)");
+  say(w ? "The labels service tab has opened: press “Make labels”." : "Tab blocked: open " + url + " (is the service running on the Mac? cd ~/Documents/labels/arrivals && .venv/bin/python labels_server.py)");
 }
 </script>
 <script>

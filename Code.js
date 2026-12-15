@@ -2,7 +2,7 @@
  * Ultrasuoni listening inbox: Apps Script web app bound to the "Ultrasuoni tracker" Sheet.
  *
  *  syncInbox()  (trigger, every 30 min)  Gmail → Links tab (one row per preview link) → resolve previews
- *  doGet()      the web app (Inbox.html): cards + player with pitch fader + Ordina / Wishlist / Skip
+ *  doGet()      the web app (Inbox.html): cards + player with pitch fader + Order / Wishlist / Skip
  *
  * Deterministic: no LLM. Gmail is only changed by your button presses (draft reply, archive).
  */

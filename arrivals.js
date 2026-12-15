@@ -5,7 +5,7 @@
  *      open orders are listed unticked, anything else can be found on Discogs and added;
  *   2. each ticked record gets its exact Discogs release (preselected only when exactly one vinyl release
  *      has that exact catno; otherwise you pick, or paste an ID / URL);
- *   3. "Aggiungi a Discogs" adds the ticked ones (topping up to the number of copies, never more),
+ *   3. "Add to Discogs" adds the ticked ones (topping up to the number of copies, never more),
  *      moves their Releases row to "collected" (status only moves forward) and logs everything in "Arrivi";
  *   4. labels: on the Mac, `arrivals.py run` picks up what was just added to the collection.
  *
