@@ -13,6 +13,6 @@ jobs:
           node-version: 20
       - name: Syntax check
         run: |
-          for f in *.js site/*.js; do node --check "$f"; done
+          for f in *.js; do node --check "$f"; done
       - name: Unit tests
         run: node --test

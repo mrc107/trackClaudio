@@ -1,5 +1,7 @@
 # Ultrasuoni tracker (Apps Script backend + website)
 
+> **Moved 2026-12-18:** the website (`site/`), the Cloudflare worker (`worker/`), `wrangler.jsonc` and `tests/worker.test.js` now live in the soundClaudio hub repo (github.com/mrc107/soundClaudio, local `../`), with their history. Deploy the site from there with `npx wrangler deploy` (worker name `djadmin`, same URL). This repo keeps the Apps Script backend (`clasp push` / `deploy-tracker`). References to `site/` and `worker/` below now mean the hub's copies.
+
 Bound to the "Ultrasuoni tracker" Google Sheet. clasp links this folder to the script (`.clasp.json`).
 
 | File | What |
