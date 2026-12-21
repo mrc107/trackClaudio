@@ -28,7 +28,7 @@ API (all in the allow-list of `Api.js`):
 
 ## Backups
 
-When a month's run starts (new run counters), before any write, the `Links` and `Releases` tabs are copied (`copyTo`) to hidden tabs `Links_bak_<yyyyMMdd_HHmm>` and `Releases_bak_<yyyyMMdd_HHmm>` (Rome time). The message of the first step and the final message name them; `BACKFILL_LAST.backup` keeps the names. Unhide a tab from the sheet's "All sheets" list to restore from it. Nothing deletes them: delete old ones by hand when you are happy. If the copy fails, the run stops before writing anything.
+When a month's run starts (new run counters), before any write, the `Links` and `Releases` tabs are copied (`copyTo`) to hidden tabs `Links_bak_<month from>` and `Releases_bak_<month from>` (e.g. `Links_bak_2026-10-30`; a retry of the same month reuses them, so they never pile up). The message of the first step and the final message name them; `BACKFILL_LAST.backup` keeps the names. Unhide a tab from the sheet's "All sheets" list to restore from it. Nothing deletes them: delete old ones by hand when you are happy. If the copy fails, the run stops before writing anything.
 
 Files: rules in `backfill.js` (pure, fixtures in `tests/fixtures/backfill/`), Google calls in `backfill_gs.js`, columns in `schema.js`.
 
