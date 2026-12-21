@@ -16,7 +16,7 @@ function fakeSheet(header, rows = 5) {
     setDataValidation(v) { sh.validation[`${r},${c}`] = v; return this; },
     _a1: `${r},${c},${nr},${nc}`,
   });
-  sh.setConditionalFormatRules = rules => { sh.rules = rules; };
+  sh.setConditionalFormatRules = rules => { sh.rules = rules.map(r => r._r || r); };
   sh.getConditionalFormatRules = () => sh.rules.map(r => ({ _r: r, getBooleanCondition: () => r.cond ? { getCriteriaValues: () => r.cond } : null }));
   sh.setFrozenColumns = n => { sh.frozenCols = n; };
   return sh;
