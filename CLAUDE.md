@@ -11,6 +11,7 @@ Bound to the "Ultrasuoni tracker" Google Sheet. clasp links this folder to the s
 | `tracker.js`, `totali.js` | Tracker view and weekly totals |
 | `worker/index.mjs`, `wrangler.jsonc` | Cloudflare worker: checks the Access login, adds the API key |
 | `Parse.js` | pure parsing helpers (`P.*`), tested with `node --test` |
+| `orders.js` | "ordino" mails → Releases rows (pure planner `O.*` + Apps Script glue), called by `syncInbox` |
 | `site/` | the website (plain static files): `index.html` Inbox/Tracker, `arrivals.html`, `totals.html` |
 | `arrivals.js` | Arrivi backend: confirm the box, pick the Discogs release, add to Discogs, digital-version links |
 | `tests/` | Node tests (parsing, totals, worker, API) |
@@ -25,7 +26,10 @@ Bound to the "Ultrasuoni tracker" Google Sheet. clasp links this folder to the s
 3. `.claspignore` keeps `.claude/`, `tests/`, docs and `.mcp.json` out of Apps Script.
 
 ## Rules
-- Nothing sends email, changes labels or writes the Sheet except Marco's own button presses.
+- Nothing sends email, changes labels or writes the Sheet except Marco's own button presses, with two exceptions Marco asked for on 2026-12-21:
+  - `orders.js` (`logOrdersToReleases_`, run by `syncInbox` every 30 min): Marco's sent "ordino" mails → Releases rows (status `ordered`) + `_processed`. Forward-only, fills empty cells only, never touches `removed` rows. Tests: `tests/orders.test.js`.
+  - Cloud scheduled task "Ultrasuoni tracker daily sync" (claude.ai/code/routines/trig_01GFeuF12uGMCudYrhNZdw3B, 21:00 Europe/Rome, Gmail + Sheets connectors): promos, lists and totali reconciliation, same rules as the `ultrasuoni-records` skill. Both share `_processed`, so no message is handled twice.
+  - Writing rows: never `append_values` through the Sheets connector (on 2026-12-21 it inserted rows ABOVE the header); find the last row and write an exact range.
 - Releases status only moves forward: promo < wishlist < ordered < shipped < arrived < paid < collected.
 - Discogs token lives in Script Properties (menu Arrivals → Set Discogs token…), never in code or cells.
 - Never force a Discogs match: preselect only when exactly one vinyl release has that exact catno.

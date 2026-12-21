@@ -1,0 +1,160 @@
+/**
+ * Orders → Releases tab (added 2026-12-21 at Marco's request; the one automatic Sheet write besides button presses).
+ *
+ *   logOrdersToReleases_()   called by syncInbox (every 30 min): Marco's sent "ordino" mails to a mail-order shop,
+ *                            last ORD.LOOKBACK_DAYS days, not yet in `_processed` → a Releases row (status ordered),
+ *                            or an existing promo/wishlist row moved to ordered. Status never moves back; filled
+ *                            cells are never overwritten. Every message looked at is logged in `_processed`, the same
+ *                            log the ultrasuoni-records skill uses, so the two never handle a message twice.
+ *
+ * The planner (O.planOrders) is pure and tested in Node (tests/orders.test.js); only the glue below touches Google.
+ */
+
+var O = (function () {
+  var COLS = ['key', 'status', 'artist', 'title', 'format', 'label', 'catno', 'genres', 'price', 'release_date', 'expected_arrival',
+    'edition', 'highlight', 'priority', 'bandcamp', 'soundcloud', 'youtube', 'clone', 'other_links', 'discogs', 'short_key',
+    'promo_date', 'promo_link', 'order_date', 'order_link', 'arrived_date', 'price_charged', 'notes'];
+  var ORDER = ['promo', 'wishlist', 'ordered', 'shipped', 'arrived', 'paid', 'collected'];
+  var NOT_RELEASE = /\btotale?\b|\bordin[ei]\b|\bspedizione\b/i;
+  var ci = function (name) { return COLS.indexOf(name); };
+
+  function norm(s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ø/g, 'o').replace(/å/g, 'a')
+      .replace(/\b(12|7|10)\s*("|”|inch)/g, ' ').replace(/[^a-z0-9]+/g, ' ')
+      .replace(/\b(lp|ep|vinyl|ltd|2xlp)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function releaseKey(artist, title) { return norm(artist) + '|' + norm(title); }
+
+  /** "Artist - Title", "Label - Artist - Title", "... - CLONE.NL", "Fwd: ANNA[Artist]-[Title]", "Re: SW37". */
+  function parseSubject(subject) {
+    var s = String(subject || '').replace(/^\s*((re|fwd?|r|i)\s*:\s*)+/i, '').replace(/\s+/g, ' ').trim();
+    var who = s.match(/^([A-Za-z]+)\s*\[([^\]]*)\]\s*-\s*\[([^\]]*)\]/);
+    if (who) return { artist: who[2].trim(), title: who[3].trim(), forWhom: who[1].toUpperCase() };
+    var parts = s.split(/\s+[-–—|]\s+/).map(function (p) { return p.trim(); }).filter(Boolean);
+    if (parts.length > 1 && /^[\w.-]+\.(nl|com|de|co\.uk|uk|fr|it|net)$|^bandcamp$/i.test(parts[parts.length - 1])) parts.pop();
+    if (parts.length >= 2) return { artist: parts[parts.length - 2], title: parts[parts.length - 1], forWhom: '' };
+    return { artist: '', title: parts[0] || '', forWhom: '' };
+  }
+
+  function linkColumn(u) {
+    var h = P.hostOf(u);
+    if (/bandcamp\.com$/.test(h)) return 'bandcamp';
+    if (/soundcloud\.com$/.test(h)) return 'soundcloud';
+    if (/(youtube\.com|youtu\.be)$/.test(h)) return 'youtube';
+    if (/clone\.nl$/.test(h)) return 'clone';
+    if (/discogs\.com$/.test(h) && /\/release\//.test(u)) return 'discogs';
+    return 'other_links';
+  }
+
+  function asText(v) { v = String(v || ''); return /^(\d+|[=+\-@].*)$/.test(v) ? "'" + v : v; }   // "004", "+44": not a number/formula
+
+  function discogsSearch(catno, artist, title) {
+    var q = catno || (artist + ' ' + title).trim();
+    return 'https://www.discogs.com/search/?type=release&q=' + encodeURIComponent(q).replace(/%20/g, '+');
+  }
+
+  function newRow(m, sub, own) {
+    var r = COLS.map(function () { return ''; });
+    var urls = P.extractUrls(own);
+    r[ci('key')] = releaseKey(sub.artist, sub.title);
+    r[ci('status')] = 'ordered';
+    r[ci('artist')] = asText(sub.artist);
+    r[ci('title')] = asText(sub.title);
+    r[ci('catno')] = P.guessCatno([sub.title, m.subject].concat(urls));
+    urls.forEach(function (u) {
+      var c = ci(linkColumn(u));
+      r[c] = r[c] ? r[c] + ' ' + u : u;
+    });
+    if (!r[ci('discogs')]) r[ci('discogs')] = discogsSearch(r[ci('catno')], sub.artist, sub.title);
+    r[ci('short_key')] = String(sub.title || sub.artist).toUpperCase().split(/\s+/).slice(0, 2).join(' ');
+    r[ci('order_date')] = m.date;
+    r[ci('order_link')] = 'https://mail.google.com/mail/u/0/#all/' + m.id;
+    r[ci('notes')] = 'added automatically from your email (subject: "' + String(m.subject).trim() + '"); '
+      + (sub.artist ? 'check artist/title' : 'no "Artist - Title" in the subject: fill them in from the promo or link')
+      + (sub.forWhom ? '; for ' + sub.forWhom : '');
+    return r;
+  }
+
+  /**
+   * existing: [{row, values}] (Releases rows, sheet row numbers); mails: [{id, subject, body, date}] oldest first;
+   * processed: {messageId: 1}. → { appends: [row values], updates: [{row, col, value}], processed: [ids to log], kind: {id: 'order'|'skip'} }.
+   */
+  function planOrders(existing, mails, processed) {
+    var out = { appends: [], updates: [], processed: [], kind: {} };
+    var byKey = {}, byTitle = {};
+    existing.forEach(function (e) {
+      var k = String(e.values[0] || '');
+      byKey[k] = e;
+      var t = k.split('|')[1] || '';
+      if (t.length >= 5) (byTitle[t] = byTitle[t] || []).push(e);
+    });
+    mails.forEach(function (m) {
+      if (processed[m.id]) return;
+      var own = P.ownText(m.body);
+      if (!P.isOrderText(own)) { out.processed.push(m.id); out.kind[m.id] = 'skip'; return; }
+      var sub = parseSubject(m.subject);
+      // Not a release subject (a totale/ordini thread, empty): leave it unlogged for the daily cloud run / skill.
+      if (!sub.title || NOT_RELEASE.test(m.subject)) return;
+      var key = releaseKey(sub.artist, sub.title), t = key.split('|')[1];
+      var hit = byKey[key] || (byTitle[t] && byTitle[t].length === 1 ? byTitle[t][0] : null);
+      if (!hit) {
+        out.processed.push(m.id); out.kind[m.id] = 'order';
+        var r = newRow(m, sub, own);
+        out.appends.push(r);
+        byKey[key] = { row: null, values: r };            // a second mail for the same release this run: no 2nd row
+        return;
+      }
+      var v = hit.values, now = String(v[1] || '').toLowerCase().trim();
+      var idx = ORDER.indexOf(now);
+      if (idx < 0 && now) return;                            // "removed" or unknown: unlogged, a human/skill decides
+      out.processed.push(m.id); out.kind[m.id] = 'order';
+      if (hit.row === null || idx >= ORDER.indexOf('ordered')) return;
+      out.updates.push({ row: hit.row, col: 2, value: 'ordered' });
+      if (!v[ci('order_date')]) out.updates.push({ row: hit.row, col: ci('order_date') + 1, value: m.date });
+      if (!v[ci('order_link')]) out.updates.push({ row: hit.row, col: ci('order_link') + 1, value: 'https://mail.google.com/mail/u/0/#all/' + m.id });
+      v[1] = 'ordered';
+    });
+    return out;
+  }
+
+  return { COLS: COLS, releaseKey: releaseKey, parseSubject: parseSubject, planOrders: planOrders };
+})();
+
+if (typeof module !== 'undefined') module.exports = O;
+
+/* ============================== Apps Script glue ============================== */
+
+var ORD = { LOOKBACK_DAYS: 14, MAX_THREADS: 100 };
+
+function logOrdersToReleases_() {
+  var shops = (typeof shops_ === 'function' ? shops_() : []).filter(function (a) { return a.order === 'mail'; });
+  if (!shops.length) return;
+  var ss = SpreadsheetApp.getActive(), rel = ss.getSheetByName('Releases'), log = ss.getSheetByName('_processed');
+  if (!rel || !log) return;
+  var processed = {};
+  if (log.getLastRow() > 1) log.getRange(2, 1, log.getLastRow() - 1, 1).getValues().forEach(function (r) { processed[String(r[0])] = 1; });
+
+  var q = 'in:sent (' + shops.map(function (a) { return 'to:' + a.email; }).join(' OR ') + ') newer_than:' + ORD.LOOKBACK_DAYS + 'd';
+  var mails = [];
+  GmailApp.search(q, 0, ORD.MAX_THREADS).forEach(function (t) {
+    t.getMessages().forEach(function (m) {
+      if (processed[m.getId()] || m.isDraft() || m.isInTrash() || P.shopFor(shops, m.getFrom())) return;
+      if (!shops.some(function (a) { return String(m.getTo()).toLowerCase().indexOf(a.email.toLowerCase()) >= 0; })) return;
+      mails.push({ id: m.getId(), subject: m.getSubject(), body: m.getPlainBody(), date: Utilities.formatDate(m.getDate(), 'Europe/Rome', 'yyyy-MM-dd'), ts: +m.getDate() });
+    });
+  });
+  if (!mails.length) return;
+  mails.sort(function (a, b) { return a.ts - b.ts; });
+
+  var n = Math.max(rel.getLastRow() - 1, 0);
+  var existing = n ? rel.getRange(2, 1, n, O.COLS.length).getValues().map(function (v, i) { return { row: i + 2, values: v }; }) : [];
+  var plan = O.planOrders(existing, mails, processed);
+
+  plan.updates.forEach(function (u) { rel.getRange(u.row, u.col).setValue(u.value); });
+  if (plan.appends.length) rel.getRange(rel.getLastRow() + 1, 1, plan.appends.length, O.COLS.length).setValues(plan.appends);
+  if (plan.processed.length) {
+    var today = Utilities.formatDate(new Date(), 'Europe/Rome', 'yyyy-MM-dd');
+    log.getRange(log.getLastRow() + 1, 1, plan.processed.length, 3)
+      .setValues(plan.processed.map(function (id) { return [id, plan.kind[id], today]; }));
+  }
+}

@@ -1,10 +1,11 @@
 /**
  * Ultrasuoni listening inbox: Apps Script web app bound to the "Ultrasuoni tracker" Sheet.
  *
- *  syncInbox()  (trigger, every 30 min)  Gmail → Links tab (one row per preview link) → resolve previews
+ *  syncInbox()  (trigger, every 30 min)  Gmail → Links tab (one row per preview link) → your "ordino" mails → Releases (orders.js) → resolve previews
  *  doGet()      the web app (Inbox.html): cards + player with pitch fader + Order / Wishlist / Skip
  *
- * Deterministic: no LLM. Gmail is only changed by your button presses (draft reply, archive).
+ * Deterministic: no LLM. Gmail is only changed by your button presses (draft reply, archive). The one automatic Sheet
+ * write besides the Links tab: new orders into Releases + `_processed` (orders.js, since 2026-12-21).
  */
 
 var CFG = {
@@ -69,6 +70,7 @@ function syncInbox() {
     var db = new LinkDb_();
     ingest_(db, t0);
     confirmWebOrders_(db);
+    try { logOrdersToReleases_(); } catch (e) { console.error('orders -> Releases: ' + e); }   // orders.js
     resolvePending_(db, t0);
   } finally { lock.releaseLock(); }
 }
