@@ -116,8 +116,8 @@ this website (site/arrivals.html)            the Mac (labClaudio)
 * The address is `LABELS_URL` in `site/config.js` (empty = no labels app: the button is hidden). The page also pings the app and shows
   "labels app: running / not reachable" next to the button; this is only a hint, the button always works.
 * The button only opens a tab. Nothing travels from this backend to the Mac, and the Mac service only answers requests from
-  this site's page or its own page, on `127.0.0.1`. If the tab cannot load, the service is not running: start it with
-  `cd ~/Documents/labels/arrivals && .venv/bin/python labels_server.py` (normally a LaunchAgent does it; the LaunchAgent still runs from `/Users/of/Documents/labels/arrivals`). Future location, once the venv and plist have moved to the hub: `~/Documents/GitHub/soundClaudio/labClaudio/arrivals`.
+  this site's page or its own page, on `127.0.0.1`. If the tab cannot load, the service is not running.
+  Normally the LaunchAgent `local.soundclaudio.labclaudio` runs it; to start it by hand: `"$HOME/Library/Application Support/soundClaudio/labClaudio/venvs/arrivals/bin/python" ~/Documents/GitHub/soundClaudio/labClaudio/arrivals/labels_server.py` (the old path `~/Documents/labels` is a symlink to the same folder until about 2027-01-01).
 * **Missing BPMs**: for tracks no source knows, the page offers to record 25 s from the turntable (microphone or line-in), shows
   the computed BPM with a confidence and lets you accept, retry, type it or skip. Accepted values go to
   `arrivals/bpm_overrides.csv` in labClaudio with `source = mic`, in its records file, and in the Discogs **BPM** field (`A1 120 mic`). This is new and not yet validated on real records.
