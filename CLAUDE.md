@@ -32,4 +32,4 @@ Bound to the "Ultrasuoni tracker" Google Sheet. clasp links this folder to the s
 - Labels are not made here: labClaudio (`labClaudio/arrivals/arrivals.py run` in the soundClaudio hub, `../labClaudio`) on the Mac.
 
 ## Sheet formats (issue #21)
-`sheetformats.js` holds idempotent setup functions (`fmt_applyAll`, run by hand on a COPY of the sheet, never by trigger or API): colours per status, price number formats, frozen key column, Totali flag for |diff| >= 1 EUR, status dropdown = `ARR.ORDER` + `removed`, one Arrivals action word `FIX MANUALLY`. Tests: `tests/sheetformats.test.js`.
+`sheetformats.js` holds idempotent setup functions (`fmt_applyAll`, run by hand on a COPY of the sheet, never by trigger or API): colours per status, price number formats, frozen key column, Totali flag for |diff| >= 1 EUR, status dropdown = `ARR.ORDER` + `removed`, one Arrivals action word `FIX MANUALLY`. Hand-made conditional-format rules are kept (only FMT's own status/FIX/diff rules are replaced). Missing tabs/columns are skipped silently; verify real headers and status values on a copy first. Tests: `tests/sheetformats.test.js`.

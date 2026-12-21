@@ -17,10 +17,11 @@ function fakeSheet(header, rows = 5) {
     _a1: `${r},${c},${nr},${nc}`,
   });
   sh.setConditionalFormatRules = rules => { sh.rules = rules; };
+  sh.getConditionalFormatRules = () => sh.rules.map(r => ({ _r: r, getBooleanCondition: () => r.cond ? { getCriteriaValues: () => r.cond } : null }));
   sh.setFrozenColumns = n => { sh.frozenCols = n; };
   return sh;
 }
-function chain(obj) { return new Proxy(obj, { get: (t, k) => k === 'build' ? () => ({ ...t }) : (...a) => { t[k] = a; return chain(t); } }); }
+function chain(obj) { return new Proxy(obj, { get: (t, k) => k === 'build' ? () => ({ ...t, cond: t.whenTextEqualTo || t.whenFormulaSatisfied }) : (...a) => { t[k] = a; return chain(t); } }); }
 
 function load(sheets) {
   const ctx = { P, console, Utilities: {}, HtmlService: {},
@@ -76,4 +77,14 @@ test('idempotent: a second run leaves the sheets identical; missing tabs/columns
   const bare = { Releases: fakeSheet(COLS), Arrivals: fakeSheet(['date']) };
   load(bare).fmt_applyAll();                                          // no Totali tab, no action column: no crash
   assert.deepEqual(bare.Arrivals.rules, []);
+});
+
+test('hand-made conditional rules are kept; only the rules FMT owns are replaced (and not duplicated)', () => {
+  const s = mk(), ctx = load(s);
+  const hand = { cond: ['my own word'], setBackground: ['#123456'] };
+  s.Releases.rules = [hand]; s.Totali.rules = [hand];
+  ctx.fmt_applyAll(); ctx.fmt_applyAll();
+  assert.equal(s.Releases.rules.length, 1 + 8);
+  assert.ok(s.Releases.rules.includes(hand) && s.Totali.rules.includes(hand));
+  assert.equal(s.Totali.rules.length, 2);
 });

@@ -1,5 +1,7 @@
 /**
  * Sheet formats (issue #21): colours, number formats, frozen key column, Totali flag, status dropdown.
+ * Hand-made conditional-format rules are kept; only FMT's own rules (status words, FIX word, Totali diff formula) are replaced.
+ * Missing tabs/columns are skipped silently; check real headers/status values on the COPY first (status dropdown rejects other values).
  * Every setup function is idempotent: running it twice leaves the sheet exactly as running it once.
  * NOTHING here runs by itself. fmt_applyAll() is run by hand from the Apps Script editor, on a COPY of the sheet first.
  *
@@ -49,8 +51,18 @@ function fmtColOf_(sh, name) {
 
 function fmtRule_(range, build) { return build(SpreadsheetApp.newConditionalFormatRule().setRanges([range])).build(); }
 
-/** Replaces the conditional-format rules of a sheet by exactly `rules` (so a second run changes nothing). */
-function fmtSetRules_(sh, rules) { sh.setConditionalFormatRules(rules); }
+/** True for a rule FMT created: text-equals a status word or the FIX word, or the Totali diff formula. */
+function fmtOwnsRule_(rule) {
+  var cond = rule.getBooleanCondition && rule.getBooleanCondition(); if (!cond) return false;
+  var v = cond.getCriteriaValues()[0];
+  return FMT.STATUSES.indexOf(v) >= 0 || v === FMT.FIX_WORD || (typeof v === 'string' && v.indexOf('=AND(ISNUMBER($') === 0);
+}
+
+/** Sets the sheet's rules to `rules` plus every existing rule FMT does not own, so hand-made rules survive and a second run changes nothing. */
+function fmtSetRules_(sh, rules) {
+  var keep = sh.getConditionalFormatRules ? sh.getConditionalFormatRules().filter(function (r) { return !fmtOwnsRule_(r); }) : [];
+  sh.setConditionalFormatRules(keep.concat(rules));
+}
 
 function fmtReleases_(ss) {
   var sh = ss.getSheetByName('Releases'); if (!sh) return;
@@ -79,7 +91,7 @@ function fmtTotali_(ss) {
   var c = fmtColOf_(sh, 'diff_vs_tot'); if (!c) return;
   var range = sh.getRange(2, 1, Math.max(sh.getMaxRows(), 2) - 1, sh.getLastColumn());
   fmtSetRules_(sh, [fmtRule_(range, function (b) { return b.whenFormulaSatisfied(fmtDiffFormula_(fmtColLetter_(c))).setBackground(FMT.DIFF_COLOUR); })]);
-  ['total_stated', 'special_total', 'diff_vs_tot', 'sum_items'].forEach(function (n) {
+  ['total_stated', 'special_total', 'diff_vs_tot'].forEach(function (n) {
     var k = fmtColOf_(sh, n); if (k) sh.getRange(2, k, Math.max(sh.getMaxRows(), 2) - 1, 1).setNumberFormat(FMT.PRICE_FORMAT);
   });
 }
