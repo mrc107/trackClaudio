@@ -121,7 +121,7 @@ test('a whole month in one call: 2 promo pages, 1 orders page, the _jobs row; no
   assert.equal(r.state.last.added, 70);
   assert.equal(r.state.last.orders, 30);
   assert.match(r.message, /^Loaded 30 Oct-30 Nov: 70 promo threads read, 70 new cards, 30 orders logged/);
-  assert.match(r.message, /backup tabs \(hidden\): Links_bak_\d{8}_\d{4}, Releases_bak_\d{8}_\d{4}$/);
+  assert.match(r.message, /backup tabs \(hidden\): Links_bak_2026-10-30, Releases_bak_2026-10-30$/);
   // Gmail was asked with the contract's strings and paged by 50
   // (the first search is the month's sent mails + 60 days, built ONCE for the "already ordered" check of the promos)
   assert.deepEqual(e.searches.map(s => [s.off, s.max]), [[0, 300], [0, 50], [40, 60], [0, 50]]);
@@ -360,8 +360,8 @@ test('backup (F3a): a new run copies Links and Releases to hidden _bak_ tabs, on
   const r1 = JSON.parse(JSON.stringify(e.ctx.api_backfillStep()));
   const names = Object.keys(e.sheets).filter(n => /_bak_/.test(n)).sort();
   assert.equal(names.length, 2);
-  assert.match(names[0], /^Links_bak_\d{8}_\d{4}$/);
-  assert.match(names[1], /^Releases_bak_\d{8}_\d{4}$/);
+  assert.equal(names[0], 'Links_bak_2026-10-30');            // named by month, not by time
+  assert.equal(names[1], 'Releases_bak_2026-10-30');
   names.forEach(n => assert.equal(e.sheets[n].hidden, true));
   assert.deepEqual(e.log.copies, ['Links', 'Releases']);
   assert.match(r1.message, /backup tabs, hidden: Links_bak_/);
@@ -370,6 +370,16 @@ test('backup (F3a): a new run copies Links and Releases to hidden _bak_ tabs, on
   e.ctx.api_backfillStep();
   assert.deepEqual(e.log.copies, ['Links', 'Releases']);
   assert.equal(e.sheets.Links.rows.length, 4, 'the cards themselves were written');
+});
+
+test('backup: a press interrupted before the run was saved reuses the month backup (no pile-up)', () => {
+  const e = env({ promoThreads: range(3).map(promoThread), budgetMs: -1 });
+  e.ctx.api_backfillStep();
+  delete e.props.BACKFILL_RUN;              // as if the first press died right after copying
+  const r = JSON.parse(JSON.stringify(e.ctx.api_backfillStep()));
+  assert.deepEqual(e.log.copies, ['Links', 'Releases'], 'no second copy');
+  assert.equal(Object.keys(e.sheets).filter(n => /_bak_/.test(n)).length, 2);
+  assert.match(r.message || '', /./);
 });
 
 test('preview (F3b): reports the next month and writes NOTHING (sheets, properties, no new tabs)', () => {

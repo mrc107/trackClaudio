@@ -12,7 +12,7 @@
  *   jobs    one row in the _jobs tab (kind totali) for the AI cloud task: the month's "nuovo totale" mails are not parsed here
  * Nothing is deleted, no mail is sent, no label is changed here. A press-by-press resume is safe: every write is idempotent
  * (links by id, orders by _processed, the job by its id), so a page seen twice changes nothing.
- * Safety: when a month's run starts, the Links and Releases tabs are copied to hidden tabs <tab>_bak_<yyyyMMdd_HHmm>.
+ * Safety: when a month's run starts, the Links and Releases tabs are copied to hidden tabs <tab>_bak_<month from>.
  * Paging: every page re-reads the last BF.OVERLAP threads of the previous one (Gmail offsets drift when a thread leaves the
  * label between two calls); the re-read is harmless, only the new positions count.
  */
@@ -71,12 +71,17 @@ function bfOrdered_(cfg, win) {
   return q ? orderedSets_(q) : { threads: {}, links: {} };
 }
 
-/** Copy the Links and Releases tabs to hidden <tab>_bak_<yyyyMMdd_HHmm> tabs. Returns the names made ('' when none). A failure stops the run. */
-function bfBackup_() {
-  var ss = SpreadsheetApp.getActive(), stamp = Utilities.formatDate(new Date(), BF.TZ, 'yyyyMMdd_HHmm'), names = [];
+/**
+ * Copy the Links and Releases tabs to hidden <tab>_bak_<month from> tabs (e.g. Links_bak_2026-10-30), before the month's first write.
+ * Named by MONTH, not by time: a retry after a failed copy reuses the copy already made (taken before any write), so backups never
+ * pile up, and every month gets its own pair. Returns the names ('' when none). A failure stops the run.
+ */
+function bfBackup_(from) {
+  var ss = SpreadsheetApp.getActive(), names = [];
   ['Links', 'Releases'].forEach(function (tab) {
-    var sh = ss.getSheetByName(tab), name = tab + '_bak_' + stamp;
-    if (!sh || ss.getSheetByName(name)) return;
+    var sh = ss.getSheetByName(tab), name = tab + '_bak_' + from;
+    if (!sh) return;
+    if (ss.getSheetByName(name)) { names.push(name); return; }   // made by an earlier, interrupted press of this month
     var copy = sh.copyTo(ss);
     copy.setName(name);
     copy.hideSheet();
@@ -96,7 +101,7 @@ function api_backfillStep() {
     if (!run || run.from !== state.job.from || run.to !== state.job.to) {
       run = { from: state.job.from, to: state.job.to, threads: 0, added: 0, orders: 0, skippedThreads: 0, ordersSkipped: false, backup: '' };
       newRun = true;
-      run.backup = bfBackup_();                                  // before the first write of this month
+      run.backup = bfBackup_(run.from);                                  // before the first write of this month
       bfProps_().setProperty(BF.RUN, JSON.stringify(run));
     }
     bfSave_(state);                                              // a run is open from here on, even if the first page fails
