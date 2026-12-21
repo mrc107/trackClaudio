@@ -126,24 +126,32 @@ if (typeof module !== 'undefined') module.exports = O;
 
 var ORD = { LOOKBACK_DAYS: 14, MAX_THREADS: 100 };
 
-function logOrdersToReleases_() {
+/**
+ * query/offset/max are optional: with none, today's window (last ORD.LOOKBACK_DAYS days, first ORD.MAX_THREADS threads), which is
+ * what the 30-min sync uses. "Load one more month" (backfill_gs.js) passes B.ordersQuery(...) and pages through it.
+ * Returns {threads: how many threads the search gave, logged: Releases rows added + updated}.
+ */
+function logOrdersToReleases_(query, offset, max) {
+  var out = { threads: 0, logged: 0 };
   var shops = (typeof shops_ === 'function' ? shops_() : []).filter(function (a) { return a.order === 'mail'; });
-  if (!shops.length) return;
+  if (!shops.length) return out;
   var ss = SpreadsheetApp.getActive(), rel = ss.getSheetByName('Releases'), log = ss.getSheetByName('_processed');
-  if (!rel || !log) return;
+  if (!rel || !log) return out;
   var processed = {};
   if (log.getLastRow() > 1) log.getRange(2, 1, log.getLastRow() - 1, 1).getValues().forEach(function (r) { processed[String(r[0])] = 1; });
 
-  var q = 'in:sent (' + shops.map(function (a) { return 'to:' + a.email; }).join(' OR ') + ') newer_than:' + ORD.LOOKBACK_DAYS + 'd';
+  var q = query || 'in:sent (' + shops.map(function (a) { return 'to:' + a.email; }).join(' OR ') + ') newer_than:' + ORD.LOOKBACK_DAYS + 'd';
   var mails = [];
-  GmailApp.search(q, 0, ORD.MAX_THREADS).forEach(function (t) {
+  var found = GmailApp.search(q, offset || 0, max || ORD.MAX_THREADS);
+  out.threads = found.length;
+  found.forEach(function (t) {
     t.getMessages().forEach(function (m) {
       if (processed[m.getId()] || m.isDraft() || m.isInTrash() || P.shopFor(shops, m.getFrom())) return;
       if (!shops.some(function (a) { return String(m.getTo()).toLowerCase().indexOf(a.email.toLowerCase()) >= 0; })) return;
       mails.push({ id: m.getId(), subject: m.getSubject(), body: m.getPlainBody(), date: Utilities.formatDate(m.getDate(), 'Europe/Rome', 'yyyy-MM-dd'), ts: +m.getDate() });
     });
   });
-  if (!mails.length) return;
+  if (!mails.length) return out;
   mails.sort(function (a, b) { return a.ts - b.ts; });
 
   var n = Math.max(rel.getLastRow() - 1, 0);
@@ -157,4 +165,6 @@ function logOrdersToReleases_() {
     log.getRange(log.getLastRow() + 1, 1, plan.processed.length, 3)
       .setValues(plan.processed.map(function (id) { return [id, plan.kind[id], today]; }));
   }
+  out.logged = plan.appends.length + plan.updates.length;
+  return out;
 }

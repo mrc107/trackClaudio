@@ -39,7 +39,7 @@ function backend({ shopRows, settings, linkRows }) {
     CacheService: {}, ContentService: {}, ScriptApp: {}, Utilities: {},
   };
   vm.createContext(ctx);
-  for (const f of ['Parse.js', 'arrivals.js', 'Code.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx, { filename: f });
+  for (const f of ['Parse.js', 'arrivals.js', 'schema.js', 'backfill.js', 'Code.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx, { filename: f });
   return { ctx, sheets, sent, props };
 }
 
@@ -50,7 +50,7 @@ const row = (o) => HEAD.map(h => o[h] ?? '');
 test('sheet made before the shop column existed gets it appended, old rows keep working', () => {
   const { ctx, sheets } = backend({ linkRows: [HEAD, row({ id: 'a', status: 'open', url: 'https://shop.com/p1', msg_id: 'm1' })] });
   const list = ctx.api_list();
-  assert.deepEqual(sheets.Links.rows[0].slice(-2), ['shop', 'web_order']);
+  assert.deepEqual(sheets.Links.rows[0].slice(-3), ['shop', 'web_order', 'zg_removed']);
   assert.equal(list.cards.length, 1);
   assert.equal(list.cards[0].orderVia, 'mail');
 });

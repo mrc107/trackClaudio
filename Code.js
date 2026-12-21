@@ -27,9 +27,11 @@ var CFG = {
   UA: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36',
 };
 
-var LINK_COLS = ['id', 'status', 'url', 'host', 'kind', 'title', 'context', 'catno', 'genres', 'personal', 'priority',
-  'image', 'deejay_url', 'mp3s', 'deejay_mp3s', 'thread_ids', 'msg_id', 'received', 'subject', 'resolved_at',
-  'decided_at', 'draft_id', 'notes', 'shop', 'web_order'];
+/**
+ * The Links columns come from schema.js (SCHEMA.Links), defined once for the Sheet now and SQLite later. A function, not a top-level
+ * var: Apps Script loads files in its own order, and a var here would read SCHEMA before schema.js has run.
+ */
+function linkCols_() { return SCHEMA.Links; }
 var OPEN = 'open', DONE = ['ordered', 'skipped'];
 
 /* ============================== setup ============================== */
@@ -37,7 +39,7 @@ var OPEN = 'open', DONE = ['ordered', 'skipped'];
 function setupInbox() {
   var sh = sheet_('Links');
   if (sh.getLastRow() === 0) {
-    sh.getRange(1, 1, 1, LINK_COLS.length).setValues([LINK_COLS]).setFontWeight('bold');
+    sh.getRange(1, 1, 1, linkCols_().length).setValues([linkCols_()]).setFontWeight('bold');
     sh.setFrozenRows(1);
   }
   ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'syncInbox'; })
@@ -352,13 +354,16 @@ function api_act(id, action) {
     r.decided_at = action === 'reopen' || out.web ? '' : new Date();
     db.touch(id);
     db.flush();
-    syncThreads_(db, r, action === 'reopen', out);
+    syncThreads_(db, r, action === 'reopen', out, true);
     return out;
   } finally { lock.releaseLock(); }
 }
 
-/** Archive the promo threads whose links are all decided; after a reopen, move them back to the inbox. */
-function syncThreads_(db, r, reopened, out) {
+/**
+ * Archive the promo threads whose links are all decided; after a reopen, move them back to the inbox.
+ * withLabel (button presses only, not the 30-min sync): also the _us/z_general rule of backfill.js, see zgLabel_.
+ */
+function syncThreads_(db, r, reopened, out, withLabel) {
   lines_(String(r.thread_ids).replace(/,/g, '\n')).forEach(function (tid) {
     var t = GmailApp.getThreadById(tid);
     if (!t) return;
@@ -366,7 +371,27 @@ function syncThreads_(db, r, reopened, out) {
     var allDone = siblings.every(function (x) { return DONE.indexOf(x.status) >= 0; });
     if (allDone && t.isInInbox()) { t.moveToArchive(); out.archived.push(t.getFirstMessageSubject()); }
     if (!allDone && reopened && !t.isInInbox()) { t.moveToInbox(); out.unarchived.push(t.getFirstMessageSubject()); }
+    if (withLabel) { try { zgLabel_(db, t, siblings); } catch (e) { console.error('label ' + B.LABEL + ': ' + e); } }
   });
+}
+
+/**
+ * Label _us/z_general off a thread when every link of it is decided, back on when one is reopened (rule: B.threadLabelAction).
+ * Only threads where WE took it off (Links.zg_removed = 'yes') get it back. No such label in Gmail: nothing to do.
+ */
+function zgLabel_(db, t, siblings) {
+  var label = GmailApp.getUserLabelByName(B.LABEL);
+  if (!label) return;
+  var has = t.getLabels().some(function (l) { return l.getName() === B.LABEL; });
+  var act = B.threadLabelAction(siblings, has);
+  if (act === 'remove') {
+    t.removeLabel(label);
+    siblings.forEach(function (x) { x.zg_removed = 'yes'; db.touch(x.id); });
+  } else if (act === 'add') {
+    t.addLabel(label);
+    siblings.forEach(function (x) { if (x.zg_removed) { x.zg_removed = ''; db.touch(x.id); } });
+  } else return;
+  db.flush();
 }
 
 /**
@@ -423,9 +448,9 @@ function orderSubject_(r) {
 
 function LinkDb_() {
   var sh = sheet_('Links');
-  if (sh.getLastRow() === 0) sh.getRange(1, 1, 1, LINK_COLS.length).setValues([LINK_COLS]);
+  if (sh.getLastRow() === 0) sh.getRange(1, 1, 1, linkCols_().length).setValues([linkCols_()]);
   var v = sh.getDataRange().getValues(), head = v[0];
-  var missing = LINK_COLS.filter(function (c) { return head.indexOf(c) < 0; });
+  var missing = linkCols_().filter(function (c) { return head.indexOf(c) < 0; });
   if (missing.length) {                                           // a new column since this sheet was made: append it, never reorder
     sh.getRange(1, head.length + 1, 1, missing.length).setValues([missing]).setFontWeight('bold');
     head = head.concat(missing);

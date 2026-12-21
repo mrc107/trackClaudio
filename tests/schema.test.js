@@ -22,16 +22,19 @@ test('the JSON between the markers parses and equals SCHEMA', () => {
 
 test('Releases columns = O.COLS', () => assert.deepEqual(SCHEMA.Releases, O.COLS));
 
-test('Links columns = Code.js LINK_COLS + zg_removed (appended last)', () => {
+// The 25 columns Code.js had as LINK_COLS before schema.js took over: existing Sheets have them in this order.
+const OLD_LINK_COLS = ['id', 'status', 'url', 'host', 'kind', 'title', 'context', 'catno', 'genres', 'personal', 'priority',
+  'image', 'deejay_url', 'mp3s', 'deejay_mp3s', 'thread_ids', 'msg_id', 'received', 'subject', 'resolved_at',
+  'decided_at', 'draft_id', 'notes', 'shop', 'web_order'];
+
+test('Links columns = the old LINK_COLS + zg_removed (appended last)', () => {
+  assert.deepEqual(SCHEMA.Links, OLD_LINK_COLS.concat(['zg_removed']));
+});
+
+test('Code.js takes its Links columns from SCHEMA, lazily (no top-level var that depends on file load order)', () => {
   const code = fs.readFileSync(path.join(__dirname, '..', 'Code.js'), 'utf8');
-  const m = code.match(/var LINK_COLS = \[([\s\S]*?)\];/);
-  assert.ok(m, 'LINK_COLS not found in Code.js');
-  const linkCols = m[1].split(',').map((s) => s.trim().replace(/^'|'$/g, '')).filter(Boolean);
-  // Code.js may already have added zg_removed (the Google-layer agent); the schema is the single source either way.
-  const base = linkCols.filter((c) => c !== 'zg_removed');
-  assert.deepEqual(SCHEMA.Links.slice(0, base.length), base);
-  assert.equal(SCHEMA.Links[SCHEMA.Links.length - 1], 'zg_removed');
-  assert.equal(SCHEMA.Links.length, base.length + 1);
+  assert.ok(!/^var LINK_COLS\b/m.test(code), 'LINK_COLS must not be a top-level var any more');
+  assert.match(code, /function linkCols_\(\) \{ return SCHEMA\.Links; \}/);
 });
 
 test('_jobs columns match B.newJob', () => {
