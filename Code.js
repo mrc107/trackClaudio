@@ -232,7 +232,7 @@ function diagFetch() {
 
 /** No pages, no data: the website lives elsewhere (site/) and calls doPost in Api.js. */
 function doGet() {
-  return ContentService.createTextOutput('djAdmin backend').setMimeType(ContentService.MimeType.TEXT);
+  return ContentService.createTextOutput('trackClaudio backend').setMimeType(ContentService.MimeType.TEXT);
 }
 
 /** Cards for the UI (open + wishlist + last 50 decided). */

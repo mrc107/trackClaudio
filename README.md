@@ -16,7 +16,7 @@ It is bound to a Google Sheet called **"Ultrasuoni tracker"**. There is no LLM i
 
 ## Links
 
-These are the **backend** links, not the pages: opening them in a browser only prints "djAdmin backend". The pages are the website below.
+These are the **backend** links, not the pages: opening them in a browser only prints "trackClaudio backend" (older deployments: "djAdmin backend"). The pages are the website below.
 
 - **`/exec`** is the live backend: the version you last deployed with `clasp deploy -i`. Anyone can reach it, but nothing answers without the secret key.
 - **`/dev`** always runs the latest `clasp push`, before it is deployed. Only the Google account that owns the script can open it.
@@ -102,11 +102,11 @@ Still personal to the owner, to change when someone else installs it: `.clasp.js
 
 ## Labels (companion app on the Mac)
 
-Labels are **not** made here. They come from a separate, local-only project, [djadmin-labels](https://github.com/mrc107/djadmin-labels)
-(`~/Documents/labels`), because they need the Mac: Docker for the generator (or Python alone on old Macs), Rekordbox's database for BPMs, the DYMO printer.
+Labels are **not** made here. They come from a separate, local-only project, [labClaudio](https://github.com/mrc107/labclaudio) (public installer; the development repo is private, and it lives in the [soundClaudio](https://github.com/mrc107/soundClaudio) hub as `labClaudio/`; formerly "djadmin-labels")
+(`~/Documents/GitHub/soundClaudio/labClaudio`), because they need the Mac: Docker for the generator (or Python alone on old Macs), Rekordbox's database for BPMs, the DYMO printer.
 
 ```
-this website (site/arrivals.html)            the Mac (djadmin-labels)
+this website (site/arrivals.html)            the Mac (labClaudio)
  "Labels" button  ── opens a tab ──►      http://127.0.0.1:8766/make?ids=<Discogs release ids>
  (address: Settings → Labels app)             1. checks which tracks have no BPM
                                                 2. optional: record the disc, compute the BPM, confirm it
@@ -117,20 +117,20 @@ this website (site/arrivals.html)            the Mac (djadmin-labels)
   "labels app: running / not reachable" next to the button; this is only a hint, the button always works.
 * The button only opens a tab. Nothing travels from this backend to the Mac, and the Mac service only answers requests from
   this site's page or its own page, on `127.0.0.1`. If the tab cannot load, the service is not running: start it with
-  `cd ~/Documents/labels/arrivals && .venv/bin/python labels_server.py` (normally a LaunchAgent does it).
+  `cd ~/Documents/GitHub/soundClaudio/labClaudio/arrivals && .venv/bin/python labels_server.py` (normally a LaunchAgent does it).
 * **Missing BPMs**: for tracks no source knows, the page offers to record 25 s from the turntable (microphone or line-in), shows
   the computed BPM with a confidence and lets you accept, retry, type it or skip. Accepted values go to
-  `arrivals/bpm_overrides.csv` in djadmin-labels with `source = mic`, in its records file, and in the Discogs **BPM** field (`A1 120 mic`). This is new and not yet validated on real records.
+  `arrivals/bpm_overrides.csv` in labClaudio with `source = mic`, in its records file, and in the Discogs **BPM** field (`A1 120 mic`). This is new and not yet validated on real records.
 * **BPM methods are ranked** (Rekordbox analysis > microphone > Beatport > deejay.de > typed > older Discogs field > MusicBrainz). A track is only searched with methods
   more precise than the one it already has, and a less precise BPM never replaces a better one.
 * The release IDs sent are the ones you ticked on the Arrivals page (the exact Discogs releases you picked), so labels always
   match the pressing you added.
 * **Standalone use** (not from this site): open `http://127.0.0.1:8766/` to paste release IDs, or `http://127.0.0.1:8766/collection` for the whole Discogs collection,
   newest additions first, with tick boxes and the BPM state of each release. Releases ticked there go to the *Latest labels* shelf-plan cube, not *New arrivals*.
-* **Install on another Mac:** two packages on the [Releases page](https://github.com/mrc107/djadmin-labels/releases) of djadmin-labels, with a Discogs login in the installer:
+* **Install on another Mac:** two packages on the [Releases page](https://github.com/mrc107/labclaudio/releases) of labClaudio, with a Discogs login in the installer:
   the standard one (macOS 15+, Homebrew + Docker) and a legacy one for **macOS 10.13 – 14** (no Homebrew, no Docker, labels drawn by Python). Step by step:
-  [INSTALL.md](https://github.com/mrc107/djadmin-labels/blob/main/INSTALL.md). The legacy package is not yet tried on a real 10.13 / 13 machine.
-* Full description of the service, its routes and the label formats: the djadmin-labels README.
+  [INSTALL.md](https://github.com/mrc107/labclaudio/blob/main/INSTALL.md). The legacy package is not yet tried on a real 10.13 / 13 machine.
+* Full description of the service, its routes and the label formats: the labClaudio README.
 
 ## Requirements
 
@@ -150,8 +150,8 @@ clasp login
 
 1. **Clone the repo**
    ```sh
-   git clone https://github.com/mrc107/djAdmin.git
-   cd djAdmin
+   git clone https://github.com/mrc107/trackClaudio.git
+   cd trackClaudio
    ```
 2. **Point clasp at your Apps Script project.** `.clasp.json` holds the `scriptId`. For your own copy, create or open a Sheet, go to Extensions → Apps Script, and copy the Script ID from Project Settings into `.clasp.json`.
 3. **Push the code**
@@ -210,3 +210,7 @@ If you use Claude Code, `/deploy-tracker` runs these steps for you.
 - `.clasp.json` contains your Script ID. It is not a password, but treat it as private if you fork or publish the repo.
 - Back up the Sheet (File → Make a copy) before big changes to the tab structure.
 - `.claspignore` keeps `tests/`, `.claude/`, `*.md` and local config out of Google.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Copyright (c) 2026 mrc107.

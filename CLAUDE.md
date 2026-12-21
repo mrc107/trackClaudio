@@ -7,7 +7,7 @@ Bound to the "Ultrasuoni tracker" Google Sheet. clasp links this folder to the s
 | File | What |
 |---|---|
 | `Code.js` | Gmail sync → Links tab, Inbox API (`api_*`) |
-| `Api.js` | the single backend entry point `doPost` (key + allow-list); `doGet` only prints "djAdmin backend" |
+| `Api.js` | the single backend entry point `doPost` (key + allow-list); `doGet` only prints "trackClaudio backend" (older deployments print "djAdmin backend" until redeployed) |
 | `tracker.js`, `totali.js` | Tracker view and weekly totals |
 | `worker/index.mjs`, `wrangler.jsonc` | Cloudflare worker: checks the Access login, adds the API key |
 | `Parse.js` | pure parsing helpers (`P.*`), tested with `node --test` |
@@ -29,4 +29,7 @@ Bound to the "Ultrasuoni tracker" Google Sheet. clasp links this folder to the s
 - Releases status only moves forward: promo < wishlist < ordered < shipped < arrived < paid < collected.
 - Discogs token lives in Script Properties (menu Arrivals → Set Discogs token…), never in code or cells.
 - Never force a Discogs match: preselect only when exactly one vinyl release has that exact catno.
-- Labels are not made here: `~/Documents/labels/arrivals/arrivals.py run` on the Mac.
+- Labels are not made here: labClaudio (`labClaudio/arrivals/arrivals.py run` in the soundClaudio hub, `../labClaudio`) on the Mac.
+
+## Sheet formats (issue #21)
+`sheetformats.js` holds idempotent setup functions (`fmt_applyAll`, run by hand on a COPY of the sheet, never by trigger or API): colours per status, price number formats, frozen key column, Totali flag for |diff| >= 1 EUR, status dropdown = `ARR.ORDER` + `removed`, one Arrivals action word `FIX MANUALLY`. Tests: `tests/sheetformats.test.js`.
