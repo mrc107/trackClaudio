@@ -126,12 +126,14 @@ function ingest_(db, t0) {
  * Changing the subject of a reply makes Gmail start a NEW thread, so orders are also matched by the
  * promo link quoted (or pasted) in the order email. If the email holds several links, only those whose
  * URL shares a word with the order subject are counted, so a quoted list doesn't close everything.
+ * query (optional): another Gmail search for the sent mails ("Load one more month" passes the month's window); default = the
+ * last CFG.LOOKBACK_DAYS + 60 days, which is what the 30-min sync uses.
  */
-function orderedSets_() {
+function orderedSets_(query) {
   var out = { threads: {}, links: {} };
   var shops = shops_().filter(function (a) { return a.order === 'mail'; });     // web shops have no "ordino" mails
   if (!shops.length) return out;
-  var q = 'in:sent (' + shops.map(function (a) { return 'to:' + a.email; }).join(' OR ') + ') newer_than:' + (CFG.LOOKBACK_DAYS + 60) + 'd';
+  var q = query || 'in:sent (' + shops.map(function (a) { return 'to:' + a.email; }).join(' OR ') + ') newer_than:' + (CFG.LOOKBACK_DAYS + 60) + 'd';
   GmailApp.search(q, 0, 300).forEach(function (t) {
     t.getMessages().forEach(function (m) {
       if (P.shopFor(shops, m.getFrom())) return;
@@ -361,9 +363,10 @@ function api_act(id, action) {
 
 /**
  * Archive the promo threads whose links are all decided; after a reopen, move them back to the inbox.
- * withLabel (button presses only, not the 30-min sync): also the _us/z_general rule of backfill.js, see zgLabel_.
+ * withLabel (button presses only, not the 30-min sync): also the _us/z_general rule of backfill.js, see zgLabels_.
  */
 function syncThreads_(db, r, reopened, out, withLabel) {
+  var items = [];
   lines_(String(r.thread_ids).replace(/,/g, '\n')).forEach(function (tid) {
     var t = GmailApp.getThreadById(tid);
     if (!t) return;
@@ -371,27 +374,39 @@ function syncThreads_(db, r, reopened, out, withLabel) {
     var allDone = siblings.every(function (x) { return DONE.indexOf(x.status) >= 0; });
     if (allDone && t.isInInbox()) { t.moveToArchive(); out.archived.push(t.getFirstMessageSubject()); }
     if (!allDone && reopened && !t.isInInbox()) { t.moveToInbox(); out.unarchived.push(t.getFirstMessageSubject()); }
-    if (withLabel) { try { zgLabel_(db, t, siblings); } catch (e) { console.error('label ' + B.LABEL + ': ' + e); } }
+    items.push({ t: t, siblings: siblings });
   });
+  if (withLabel) { try { zgLabels_(db, items); } catch (e) { console.error('label ' + B.LABEL + ': ' + e); } }
 }
 
 /**
  * Label _us/z_general off a thread when every link of it is decided, back on when one is reopened (rule: B.threadLabelAction).
+ * items: [{t, siblings}] for ALL threads of the pressed link. Every action is worked out BEFORE any zg_removed flag changes:
+ * a link that sits in two threads carries ONE flag, and clearing it while handling the first thread would hide it from the second.
  * Only threads where WE took it off (Links.zg_removed = 'yes') get it back. No such label in Gmail: nothing to do.
  */
-function zgLabel_(db, t, siblings) {
+function zgLabels_(db, items) {
   var label = GmailApp.getUserLabelByName(B.LABEL);
   if (!label) return;
-  var has = t.getLabels().some(function (l) { return l.getName() === B.LABEL; });
-  var act = B.threadLabelAction(siblings, has);
-  if (act === 'remove') {
-    t.removeLabel(label);
-    siblings.forEach(function (x) { x.zg_removed = 'yes'; db.touch(x.id); });
-  } else if (act === 'add') {
-    t.addLabel(label);
-    siblings.forEach(function (x) { if (x.zg_removed) { x.zg_removed = ''; db.touch(x.id); } });
-  } else return;
-  db.flush();
+  var plan = items.map(function (it) {
+    var has = it.t.getLabels().some(function (l) { return l.getName() === B.LABEL; });
+    return { it: it, act: B.threadLabelAction(it.siblings, has) };
+  });
+  var changed = false;
+  plan.forEach(function (p) {
+    try {
+      if (p.act === 'remove') {
+        p.it.t.removeLabel(label);
+        p.it.siblings.forEach(function (x) { x.zg_removed = 'yes'; db.touch(x.id); });
+        changed = true;
+      } else if (p.act === 'add') {
+        p.it.t.addLabel(label);
+        p.it.siblings.forEach(function (x) { if (x.zg_removed) { x.zg_removed = ''; db.touch(x.id); } });
+        changed = true;
+      }
+    } catch (e) { console.error('label ' + B.LABEL + ' on ' + p.it.t.getId() + ': ' + e); }
+  });
+  if (changed) db.flush();
 }
 
 /**

@@ -1,0 +1,21 @@
+{"fn": "markOrdered", "cases": [
+  {"name": "thread of an order -> ordered, thread note",
+   "args": [[{"id": "a", "status": "open", "thread_ids": "t1", "notes": ""}], {"threads": {"t1": 1}, "links": {}}],
+   "expect": [{"id": "a", "status": "ordered", "thread_ids": "t1", "notes": "you already replied \"ordino\" in this thread"}]},
+  {"name": "link of an order -> ordered, link note (wins over the thread note)",
+   "args": [[{"id": "a", "status": "open", "thread_ids": "t1", "notes": ""}], {"threads": {"t1": 1}, "links": {"a": "Artist - Title"}}],
+   "expect": [{"id": "a", "status": "ordered", "thread_ids": "t1", "notes": "ordered via email: Artist - Title"}]},
+  {"name": "link only (other thread)",
+   "args": [[{"id": "a", "status": "open", "thread_ids": "t9", "notes": ""}], {"threads": {}, "links": {"a": "Re: x"}}],
+   "expect": [{"id": "a", "status": "ordered", "thread_ids": "t9", "notes": "ordered via email: Re: x"}]},
+  {"name": "comma list of thread ids: any one counts",
+   "args": [[{"id": "a", "status": "open", "thread_ids": "t8,t1", "notes": ""}], {"threads": {"t1": 1}, "links": {}}],
+   "expect": [{"id": "a", "status": "ordered", "thread_ids": "t8,t1", "notes": "you already replied \"ordino\" in this thread"}]},
+  {"name": "nothing ordered: rows unchanged; only matching rows change",
+   "args": [[{"id": "a", "status": "open", "thread_ids": "t1", "notes": ""}, {"id": "b", "status": "open", "thread_ids": "t2", "notes": "x"}], {"threads": {"t2": 1}, "links": {}}],
+   "expect": [{"id": "a", "status": "open", "thread_ids": "t1", "notes": ""}, {"id": "b", "status": "ordered", "thread_ids": "t2", "notes": "you already replied \"ordino\" in this thread"}]},
+  {"name": "empty or missing sets",
+   "args": [[{"id": "a", "status": "open", "thread_ids": "t1", "notes": ""}], {}],
+   "expect": [{"id": "a", "status": "open", "thread_ids": "t1", "notes": ""}]},
+  {"name": "no rows", "args": [[], {"threads": {"t1": 1}, "links": {}}], "expect": []}
+]}

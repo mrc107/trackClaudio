@@ -41,6 +41,13 @@ var B = (function () {
     return { from: fmt(y, m, d, '-'), to: fmt(t.y, t.m, t.d, '-') };
   }
 
+  /** iso day + n days (n may be negative), as 'YYYY-MM-DD'. */
+  function addDays(iso, n) {
+    var t = parseDay(iso);
+    var dt = new Date(Date.UTC(t.y, t.m - 1, t.d + n));
+    return fmt(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate(), '-');
+  }
+
   /** 'YYYY-MM-DD' -> 'YYYY/MM/DD' (Gmail's after:/before: format). */
   function gmailDate(iso) {
     var t = parseDay(iso);
@@ -115,6 +122,26 @@ var B = (function () {
     return out;
   }
 
+  /**
+   * rows: Links row objects (planPromos' adds). ordered: {threads: {threadId: 1}, links: {linkId: orderSubject}}
+   * (what orderedSets_ in Code.js builds from Marco's sent "ordino" mails). -> NEW rows array: a row whose thread (any of
+   * its thread_ids) or link id is in `ordered` gets status 'ordered' and the same note ingest_ writes; others are copied as is.
+   */
+  function markOrdered(rows, ordered) {
+    var th = (ordered && ordered.threads) || {}, ln = (ordered && ordered.links) || {};
+    return (rows || []).map(function (r) {
+      var row = {};
+      Object.keys(r).forEach(function (k) { row[k] = r[k]; });
+      var inThread = String(r.thread_ids || '').split(',').some(function (tid) { return tid && th[tid]; });
+      var viaLink = Object.prototype.hasOwnProperty.call(ln, r.id) ? ln[r.id] : '';   // orderedSets_ always stores a non-empty subject
+      if (viaLink || inThread) {
+        row.status = 'ordered';
+        row.notes = viaLink ? 'ordered via email: ' + viaLink : 'you already replied "ordino" in this thread';
+      }
+      return row;
+    });
+  }
+
   /* ---------- label z_general: off when every link of a thread is decided, back on if one is reopened ---------- */
 
   /** siblings: Links rows of ONE thread ({status, zg_removed}). -> 'remove' | 'add' | null. */
@@ -171,8 +198,8 @@ var B = (function () {
   }
 
   return {
-    LABEL: LABEL, DECIDED: DECIDED, initialLoadedBack: initialLoadedBack, monthWindow: monthWindow, gmailDate: gmailDate,
-    promoQuery: promoQuery, ordersQuery: ordersQuery, planPromos: planPromos, threadLabelAction: threadLabelAction,
+    LABEL: LABEL, DECIDED: DECIDED, initialLoadedBack: initialLoadedBack, monthWindow: monthWindow, addDays: addDays, gmailDate: gmailDate,
+    promoQuery: promoQuery, ordersQuery: ordersQuery, planPromos: planPromos, markOrdered: markOrdered, threadLabelAction: threadLabelAction,
     newJob: newJob, start: start, advance: advance
   };
 })();

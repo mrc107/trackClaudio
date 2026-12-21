@@ -127,12 +127,17 @@ if (typeof module !== 'undefined') module.exports = O;
 var ORD = { LOOKBACK_DAYS: 14, MAX_THREADS: 100 };
 
 /**
- * query/offset/max are optional: with none, today's window (last ORD.LOOKBACK_DAYS days, first ORD.MAX_THREADS threads), which is
+ * query/offset/max/opts are optional: with none, today's window (last ORD.LOOKBACK_DAYS days, first ORD.MAX_THREADS threads), which is
  * what the 30-min sync uses. "Load one more month" (backfill_gs.js) passes B.ordersQuery(...) and pages through it.
+ * opts.extra: the first `extra` threads of the page were already read by the previous page (overlap against paging drift):
+ *   they are read again (_processed keeps that harmless) but not counted in `threads`, which is the number of NEW positions.
+ * opts.dryRun: plan only, NOTHING is written; returns {threads, logged: 0, appends: n, updates: n} (sizes of O.planOrders' plan).
  * Returns {threads: how many threads the search gave, logged: Releases rows added + updated}.
  */
-function logOrdersToReleases_(query, offset, max) {
+function logOrdersToReleases_(query, offset, max, opts) {
+  opts = opts || {};
   var out = { threads: 0, logged: 0 };
+  if (opts.dryRun) { out.appends = 0; out.updates = 0; }
   var shops = (typeof shops_ === 'function' ? shops_() : []).filter(function (a) { return a.order === 'mail'; });
   if (!shops.length) return out;
   var ss = SpreadsheetApp.getActive(), rel = ss.getSheetByName('Releases'), log = ss.getSheetByName('_processed');
@@ -143,7 +148,7 @@ function logOrdersToReleases_(query, offset, max) {
   var q = query || 'in:sent (' + shops.map(function (a) { return 'to:' + a.email; }).join(' OR ') + ') newer_than:' + ORD.LOOKBACK_DAYS + 'd';
   var mails = [];
   var found = GmailApp.search(q, offset || 0, max || ORD.MAX_THREADS);
-  out.threads = found.length;
+  out.threads = Math.max(0, found.length - (opts.extra || 0));
   found.forEach(function (t) {
     t.getMessages().forEach(function (m) {
       if (processed[m.getId()] || m.isDraft() || m.isInTrash() || P.shopFor(shops, m.getFrom())) return;
@@ -157,6 +162,7 @@ function logOrdersToReleases_(query, offset, max) {
   var n = Math.max(rel.getLastRow() - 1, 0);
   var existing = n ? rel.getRange(2, 1, n, O.COLS.length).getValues().map(function (v, i) { return { row: i + 2, values: v }; }) : [];
   var plan = O.planOrders(existing, mails, processed);
+  if (opts.dryRun) { out.appends = plan.appends.length; out.updates = plan.updates.length; return out; }
 
   plan.updates.forEach(function (u) { rel.getRange(u.row, u.col).setValue(u.value); });
   if (plan.appends.length) rel.getRange(rel.getLastRow() + 1, 1, plan.appends.length, O.COLS.length).setValues(plan.appends);

@@ -21,9 +21,12 @@ function fakeSheet(rows) {
         setValues: vals => { vals.forEach((row, i) => row.forEach((v, j) => { (sh.rows[r - 1 + i] = sh.rows[r - 1 + i] || [])[c - 1 + j] = v; })); return sh.getRange(r, c, nr, nc); },
         setValue: v => { (sh.rows[r - 1] = sh.rows[r - 1] || [])[c - 1] = v; },
         setFontWeight: () => {},
+        setNumberFormat: f => { sh.formats.push({ row: r, col: c, rows: nr, cols: nc, f, valuesAtThatTime: (sh.rows[r - 1] || []).length }); },
       };
     },
     setFrozenRows() {},
+    formats: [], hidden: false,
+    hideSheet() { sh.hidden = true; },
   };
   return sh;
 }
@@ -53,15 +56,24 @@ function env({ promoThreads = [], orderThreads = [], threadsById = {}, links = [
     Releases: fakeSheet([SCHEMA.Releases.slice()]),
     _processed: fakeSheet([SCHEMA._processed.slice()]),
   };
+  // copyTo / setName like Apps Script: the copy is registered as 'Copy of X', renaming onto an existing name throws
+  const register = (name, sh) => {
+    sh.name = name; sheets[name] = sh;
+    sh.copyTo = () => { const c = fakeSheet(JSON.parse(JSON.stringify(sh.rows)).map((r, i) => r.map((v, j) => (sh.rows[i][j] instanceof Date ? sh.rows[i][j] : v)))); register('Copy of ' + sh.name, c); c.copiedFrom = sh.name; log.copies.push(sh.name); return c; };
+    sh.setName = n => { if (sheets[n]) throw new Error('name exists: ' + n); delete sheets[sh.name]; register(n, sh); };
+    return sh;
+  };
+  const log = { copies: [], inserts: 0 };
+  Object.keys(sheets).forEach(n => register(n, sheets[n]));
   const props = { SETTINGS: JSON.stringify({ shops: [{ email: SHOP, name: 'Ultrasuoni', order: 'mail', cart: '' }], tasteLabels: [], personalWord: '', discogsUser: 'me' }) };
   const searches = [];
   let locked = 0;
   const ctx = {
     console, Date, JSON, Math, String, Object, Array, RegExp, Error, Number, encodeURIComponent, decodeURIComponent,
-    SpreadsheetApp: { getActive: () => ({ getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = fakeSheet([])) }) },
+    SpreadsheetApp: { getActive: () => ({ getSheetByName: n => sheets[n] || null, insertSheet: n => { log.inserts++; return register(n, fakeSheet([])); } }) },
     LockService: { getScriptLock: () => ({ waitLock() { locked++; }, tryLock: () => true, releaseLock() { locked--; } }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; } }) },
-    Utilities: { formatDate: (d, tz, f) => d.toISOString().slice(0, 10) },
+    Utilities: { formatDate: (d, tz, f) => { const i = d.toISOString(); return f.replace('yyyy', i.slice(0, 4)).replace('MM', i.slice(5, 7)).replace('dd', i.slice(8, 10)).replace('HH', i.slice(11, 13)).replace('mm', i.slice(14, 16)); } },
     GmailApp: {
       search(q, off, max) {
         searches.push({ q, off, max });
@@ -81,7 +93,7 @@ function env({ promoThreads = [], orderThreads = [], threadsById = {}, links = [
   // today = a fixed day, so the month windows are known: loadedBack 2026-11-30 -> 2026-10-30..2026-11-30
   vm.runInContext("bfToday_ = function () { return '" + TODAY + "'; };", ctx);
   if (budgetMs !== undefined) vm.runInContext('BF.BUDGET_MS = ' + budgetMs, ctx);
-  return { ctx, sheets, props, searches, isLocked: () => locked !== 0 };
+  return { ctx, sheets, props, searches, log, isLocked: () => locked !== 0 };
 }
 
 const promoThread = (i, extra = {}) => fakeThread({
@@ -109,10 +121,13 @@ test('a whole month in one call: 2 promo pages, 1 orders page, the _jobs row; no
   assert.equal(r.state.last.added, 70);
   assert.equal(r.state.last.orders, 30);
   assert.match(r.message, /^Loaded 30 Oct-30 Nov: 70 promo threads read, 70 new cards, 30 orders logged/);
+  assert.match(r.message, /backup tabs \(hidden\): Links_bak_\d{8}_\d{4}, Releases_bak_\d{8}_\d{4}$/);
   // Gmail was asked with the contract's strings and paged by 50
-  assert.deepEqual(e.searches.map(s => [s.off, s.max]), [[0, 50], [50, 50], [0, 50]]);
-  assert.equal(e.searches[0].q, '(from:' + SHOP + ') label:_us-z_general -subject:totale after:2026/10/30 before:2026/11/30');
-  assert.equal(e.searches[2].q, 'in:sent (to:' + SHOP + ') after:2026/10/30 before:2026/11/30');
+  // (the first search is the month's sent mails + 60 days, built ONCE for the "already ordered" check of the promos)
+  assert.deepEqual(e.searches.map(s => [s.off, s.max]), [[0, 300], [0, 50], [40, 60], [0, 50]]);
+  assert.equal(e.searches[0].q, 'in:sent (to:' + SHOP + ') after:2026/10/30 before:2027/01/29');
+  assert.equal(e.searches[1].q, '(from:' + SHOP + ') label:_us-z_general -subject:totale after:2026/10/30 before:2026/11/30');
+  assert.equal(e.searches[3].q, 'in:sent (to:' + SHOP + ') after:2026/10/30 before:2026/11/30');
   // Links: header + 70 cards, status open, genres from the sub-label, a real Date in received
   const links = e.sheets.Links.rows, head = links[0];
   assert.equal(links.length, 71);
@@ -270,4 +285,151 @@ test('the 30-min sync path is unchanged: logOrdersToReleases_() with no argument
   assert.deepEqual(e.searches, [{ q: 'in:sent (to:' + SHOP + ') newer_than:14d', off: 0, max: 100 }]);
   assert.deepEqual(r, { threads: 3, logged: 3 });
   assert.equal(e.sheets.Releases.rows.length, 4);
+});
+
+
+/* ---------- review fixes ---------- */
+
+const snapshot = e => JSON.stringify({ sheets: Object.keys(e.sheets).sort().map(n => [n, e.sheets[n].rows, e.sheets[n].formats.length]), props: e.props });
+
+test('label (F1): a link in TWO threads: skip takes the label off both, reopen puts it back on BOTH', () => {
+  const T1 = fakeThread({ id: 't1', labels: ['_us/z_general'] }), T2 = fakeThread({ id: 't2', labels: ['_us/z_general'] });
+  const e = env({ threadsById: { t1: T1, t2: T2 }, links: [{ id: 'L', status: 'open', url: 'u', thread_ids: 't1,t2', msg_id: 'm' }] });
+  e.ctx.api_act('L', 'skip');
+  assert.deepEqual([T1.labels, T2.labels], [[], []]);
+  assert.equal(cell(e, 'L', 'zg_removed'), 'yes');
+  e.ctx.api_act('L', 'reopen');
+  assert.deepEqual([T1.labels, T2.labels], [['_us/z_general'], ['_us/z_general']]);
+  assert.equal(cell(e, 'L', 'zg_removed'), '');
+});
+
+test('label (F1): a thread whose label Marco removed by hand (no zg_removed anywhere) never gets it back', () => {
+  const T1 = fakeThread({ id: 't1', labels: ['_us'] }), T2 = fakeThread({ id: 't2', labels: ['_us'] });
+  const e = env({ threadsById: { t1: T1, t2: T2 }, links: [{ id: 'L', status: 'skipped', url: 'u', thread_ids: 't1,t2', msg_id: 'm' }] });
+  e.ctx.api_act('L', 'reopen');
+  assert.deepEqual([T1.calls.filter(c => /^add/.test(c)), T2.calls.filter(c => /^add/.test(c))], [[], []]);
+});
+
+test('paging (F2): 60 threads, 5 already-read ones lose the label between steps: all 60 cards are added', () => {
+  const all = range(60).map(promoThread);
+  const e = env({ promoThreads: all, budgetMs: -1 });
+  e.ctx.api_backfillStep();                 // reads positions 0..49
+  all.splice(0, 5);                         // 5 read threads leave the label search (Skip/Order in the Inbox)
+  e.ctx.api_backfillStep();
+  const ids = new Set(e.sheets.Links.rows.slice(1).map(r => r[0]));
+  assert.equal(ids.size, 60);
+  assert.equal(e.sheets.Links.rows.length, 61, 'no duplicate rows from the re-read');
+  assert.deepEqual(e.searches.filter(s => s.q.startsWith('(from')).map(s => [s.off, s.max]), [[0, 50], [40, 60]]);
+});
+
+test('paging (F2): orders re-read the overlap too, and count only the new positions', () => {
+  const e = env({ orderThreads: range(70).map(orderThread), budgetMs: -1 });
+  e.props.BACKFILL_STATE = JSON.stringify({ loadedBack: '2026-11-30', job: { from: '2026-10-30', to: '2026-11-30', phase: 'orders', offset: 50 } });
+  e.ctx.api_backfillStep();
+  assert.deepEqual(e.searches.map(s => [s.off, s.max]), [[40, 60]]);
+  assert.equal(e.sheets.Releases.rows.length, 31, 'threads 41..70 logged: 30 rows, no duplicate');
+  const st = JSON.parse(e.props.BACKFILL_STATE);
+  assert.deepEqual([st.job.phase, st.job.offset], ['jobs', 0]);   // 30 - 10 = 20 new positions: a short page
+});
+
+test('budget (F4): one call is about a minute', () => {
+  const e = env();
+  assert.equal(e.ctx.BF.BUDGET_MS, 60000);
+});
+
+test('already ordered (F5): promos of a release Marco ordered land as ordered with the ingest_ note, the rest stay open', () => {
+  const p1 = fakeThread({
+    id: 'p1', subject: 'Promo 1', labels: ['_us', '_us/z_general'],
+    messages: [{ id: 'pm1', from: 'Claudio <' + SHOP + '>', body: '*Artist 1*\nhttps://artist1.bandcamp.com/album/title\n', date: '2026-11-10T10:00:00.000Z' }],
+  });
+  // order mail in the SAME thread as promo 2, a link-only order for promo 1 (quoted url, other thread)
+  const p2 = promoThread(2);
+  p2.getMessages = ((orig) => () => orig().concat([{ getId: () => 'om2', getFrom: () => 'Marco <me@example.com>', getTo: () => SHOP, getPlainBody: () => 'ordino', getSubject: () => 'Re: Promo 2', getDate: () => new Date('2026-11-12T10:00:00Z'), isDraft: () => false, isInTrash: () => false }]))(p2.getMessages);
+  const sentLink = fakeThread({ id: 's1', subject: 'Artist 1 - Title', messages: [{ id: 'om1', from: 'Marco <me@example.com>', to: SHOP, body: 'ordino\nhttps://artist1.bandcamp.com/album/title\n', date: '2026-11-12T10:00:00.000Z' }] });
+  const e = env({ promoThreads: [p1, p2, promoThread(3)], orderThreads: [sentLink, p2] });
+  e.ctx.api_backfillStep();
+  const rows = e.sheets.Links.rows, h = rows[0], get = (id, c) => rows.find(r => r[h.indexOf('thread_ids')] === id)[h.indexOf(c)];
+  assert.match(get('p1', 'status') + '|' + get('p1', 'notes'), /^ordered\|ordered via email: Artist 1 - Title$/);
+  assert.equal(get('p2', 'status'), 'ordered');
+  assert.equal(get('p2', 'notes'), 'you already replied "ordino" in this thread');
+  assert.equal(get('p3', 'status'), 'open');
+});
+
+test('backup (F3a): a new run copies Links and Releases to hidden _bak_ tabs, once per run', () => {
+  const e = env({ promoThreads: range(3).map(promoThread), budgetMs: -1 });
+  const r1 = JSON.parse(JSON.stringify(e.ctx.api_backfillStep()));
+  const names = Object.keys(e.sheets).filter(n => /_bak_/.test(n)).sort();
+  assert.equal(names.length, 2);
+  assert.match(names[0], /^Links_bak_\d{8}_\d{4}$/);
+  assert.match(names[1], /^Releases_bak_\d{8}_\d{4}$/);
+  names.forEach(n => assert.equal(e.sheets[n].hidden, true));
+  assert.deepEqual(e.log.copies, ['Links', 'Releases']);
+  assert.match(r1.message, /backup tabs, hidden: Links_bak_/);
+  assert.equal(e.sheets[names[0]].rows.length, 1, 'the copy was made BEFORE the first card was written');
+  e.ctx.api_backfillStep();                 // same run goes on: no second copy
+  e.ctx.api_backfillStep();
+  assert.deepEqual(e.log.copies, ['Links', 'Releases']);
+  assert.equal(e.sheets.Links.rows.length, 4, 'the cards themselves were written');
+});
+
+test('preview (F3b): reports the next month and writes NOTHING (sheets, properties, no new tabs)', () => {
+  const e = env({ promoThreads: range(4).map(promoThread), orderThreads: range(2).map(orderThread) });
+  const before = snapshot(e);
+  const p = JSON.parse(JSON.stringify(e.ctx.api_backfillPreview()));
+  assert.deepEqual(p, { from: '2026-10-30', to: '2026-11-30', promoThreads: 4, newCards: 4, alreadyOrdered: 0, ordersToLog: 2, ordersUpdates: 0, capped: false });
+  assert.equal(snapshot(e), before, 'sheets and properties unchanged');
+  assert.equal(e.log.inserts, 0);
+  assert.deepEqual(e.log.copies, []);
+  // and the real run afterwards still starts from the same month
+  assert.equal(JSON.parse(JSON.stringify(e.ctx.api_backfillState())).loadedBack, '2026-11-30');
+});
+
+test('preview (F3b): limits of 150 promo threads and 100 order threads, capped = true', () => {
+  const e = env({ promoThreads: range(200).map(promoThread), orderThreads: range(120).map(orderThread) });
+  const p = JSON.parse(JSON.stringify(e.ctx.api_backfillPreview()));
+  assert.equal(p.promoThreads, 150);
+  assert.equal(p.ordersToLog, 100);
+  assert.equal(p.capped, true);
+  const reads = e.searches.map(s => s.max);
+  assert.ok(reads.includes(150) && reads.includes(100) && Math.max(...reads.filter(m => m !== 300)) === 150);
+});
+
+test('preview (F3b): counts cards that are already ordered', () => {
+  const sent = fakeThread({ id: 's1', subject: 'Artist 1 - Title', messages: [{ id: 'om1', from: 'Marco <me@example.com>', to: SHOP, body: 'ordino\nhttps://artist1.bandcamp.com/album/title\n', date: '2026-11-12T10:00:00.000Z' }] });
+  const e = env({ promoThreads: range(2).map(promoThread), orderThreads: [sent] });
+  const p = JSON.parse(JSON.stringify(e.ctx.api_backfillPreview()));
+  assert.equal(p.newCards, 2);
+  assert.equal(p.alreadyOrdered, 1);
+});
+
+test('_jobs date columns (F6): the row is formatted as text BEFORE its values are written', () => {
+  const e = env();
+  e.ctx.api_backfillStep();
+  const f = e.sheets._jobs.formats;
+  assert.equal(f.length, 1);
+  assert.deepEqual([f[0].row, f[0].col, f[0].rows, f[0].cols, f[0].f], [2, 1, 1, SCHEMA._jobs.length, '@']);
+  assert.equal(f[0].valuesAtThatTime, 0, 'nothing was in that row yet when the format was set');
+});
+
+test('a thread that throws is skipped and counted; the run is never blocked (F8)', () => {
+  const bad = promoThread(2);
+  bad.getMessages = () => { throw new Error('boom'); };
+  const e = env({ promoThreads: [promoThread(1), bad, promoThread(3)] });
+  const r = JSON.parse(JSON.stringify(e.ctx.api_backfillStep()));
+  assert.equal(r.finished, true);
+  assert.equal(e.sheets.Links.rows.length, 3, 'the two good threads became cards');
+  assert.match(r.message, /1 threads skipped/);
+  assert.equal(r.state.last.skippedThreads, 1);
+  assert.equal(r.state.last.added, 2);
+});
+
+test('orders skipped because a tab is missing: the message and BACKFILL_LAST say so (F9)', () => {
+  const e = env({ promoThreads: range(2).map(promoThread), orderThreads: range(2).map(orderThread) });
+  delete e.sheets._processed;
+  const r = JSON.parse(JSON.stringify(e.ctx.api_backfillStep()));
+  assert.equal(r.finished, true);
+  assert.match(r.message, /orders SKIPPED/);
+  assert.equal(r.state.last.ordersSkipped, true);
+  assert.equal(JSON.parse(e.props.BACKFILL_LAST).ordersSkipped, true);
+  assert.equal(JSON.parse(JSON.stringify(env().ctx.api_backfillStep())).state.last.ordersSkipped, false);
 });
