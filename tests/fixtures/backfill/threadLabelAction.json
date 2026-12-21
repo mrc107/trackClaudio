@@ -1,0 +1,11 @@
+{"fn": "threadLabelAction", "cases": [
+  {"name": "all decided, label still there -> remove", "args": [[{"status": "skipped", "zg_removed": ""}, {"status": "ordered", "zg_removed": ""}, {"status": "wishlist", "zg_removed": ""}], true], "expect": "remove"},
+  {"name": "all decided, label already gone -> nothing", "args": [[{"status": "skipped", "zg_removed": "yes"}], false], "expect": null},
+  {"name": "one still open, label there -> nothing", "args": [[{"status": "skipped", "zg_removed": ""}, {"status": "open", "zg_removed": ""}], true], "expect": null},
+  {"name": "reopened link, we removed the label -> add", "args": [[{"status": "open", "zg_removed": "yes"}, {"status": "skipped", "zg_removed": "yes"}], false], "expect": "add"},
+  {"name": "reopened, only one sibling carries the yes -> add", "args": [[{"status": "open", "zg_removed": ""}, {"status": "skipped", "zg_removed": "yes"}], false], "expect": "add"},
+  {"name": "open, label absent but NOT removed by us -> nothing", "args": [[{"status": "open", "zg_removed": ""}], false], "expect": null},
+  {"name": "no siblings -> nothing", "args": [[], true], "expect": null},
+  {"name": "no siblings, no label -> nothing", "args": [[], false], "expect": null},
+  {"name": "status removed/unknown counts as undecided", "args": [[{"status": "removed", "zg_removed": ""}], true], "expect": null}
+]}

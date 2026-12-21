@@ -1,0 +1,4 @@
+{"fn": "gmailDate", "cases": [
+  {"name": "slashes", "args": ["2026-11-30"], "expect": "2026/11/30"},
+  {"name": "keeps zero padding", "args": ["2026-02-03"], "expect": "2026/02/03"}
+]}

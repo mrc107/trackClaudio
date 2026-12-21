@@ -1,0 +1,12 @@
+{"fn": "start", "cases": [
+  {"name": "first ever run: month before today-21d", "args": [{"loadedBack": "", "job": null}, "2026-12-21"],
+   "expect": {"loadedBack": "2026-11-30", "job": {"from": "2026-10-30", "to": "2026-11-30", "phase": "promos", "offset": 0}}},
+  {"name": "state without loadedBack key", "args": [{"job": null}, "2026-12-21"],
+   "expect": {"loadedBack": "2026-11-30", "job": {"from": "2026-10-30", "to": "2026-11-30", "phase": "promos", "offset": 0}}},
+  {"name": "next press goes one month further back", "args": [{"loadedBack": "2026-10-30", "job": null}, "2026-12-21"],
+   "expect": {"loadedBack": "2026-10-30", "job": {"from": "2026-09-30", "to": "2026-10-30", "phase": "promos", "offset": 0}}},
+  {"name": "month end is clamped", "args": [{"loadedBack": "2026-03-31", "job": null}, "2026-12-21"],
+   "expect": {"loadedBack": "2026-03-31", "job": {"from": "2026-02-28", "to": "2026-03-31", "phase": "promos", "offset": 0}}},
+  {"name": "a run is open: state unchanged", "args": [{"loadedBack": "2026-11-30", "job": {"from": "2026-10-30", "to": "2026-11-30", "phase": "orders", "offset": 40}}, "2026-12-21"],
+   "expect": {"loadedBack": "2026-11-30", "job": {"from": "2026-10-30", "to": "2026-11-30", "phase": "orders", "offset": 40}}}
+]}

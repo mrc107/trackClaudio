@@ -1,0 +1,723 @@
+{
+ "fn": "planPromos",
+ "cases": [
+  {
+   "name": "one promo thread: two cards, genres from sub-labels, quoted text and non-shop sender ignored",
+   "args": [
+    {},
+    [
+     {
+      "id": "t1",
+      "labels": [
+       "_us",
+       "_us/z_general",
+       "_us/z_general/.house",
+       "_us/dubtechno"
+      ],
+      "subject": "Promo ABC012",
+      "messages": [
+       {
+        "id": "m0",
+        "from": "Marco <me@example.com>",
+        "body": "ordino https://artist.bandcamp.com/album/title",
+        "date": "2026-11-19T09:00:00.000Z",
+        "subject": "Re: Promo"
+       },
+       {
+        "id": "m1",
+        "from": "Claudio <claudio@ultrasuoni.it>",
+        "body": "*Artist Title Label ABC012*\nhttps://artist.bandcamp.com/album/title\n\nhuge tip\nhttps://www.deejay.de/ABC012\n\nOn Mon, 1 Dec 2025 wrote:\n> https://old.example.com/x",
+        "date": "2026-11-20T10:15:00.000Z",
+        "subject": "Promo ABC012"
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "email": "claudio@ultrasuoni.it",
+      "name": "Ultrasuoni",
+      "order": "mail",
+      "cart": ""
+     },
+     {
+      "email": "info@deejay.de",
+      "name": "deejay",
+      "order": "web",
+      "cart": ""
+     }
+    ],
+    {
+     "nonGenre": [
+      "_us",
+      "_us/_orders",
+      "_us/_priority",
+      "_us/z_general"
+     ],
+     "personalWord": "marco"
+    }
+   ],
+   "expect": {
+    "adds": [
+     {
+      "status": "open",
+      "personal": "",
+      "priority": "",
+      "notes": "",
+      "id": "L5e9faec9",
+      "url": "https://artist.bandcamp.com/album/title",
+      "host": "artist.bandcamp.com",
+      "kind": "bandcamp",
+      "context": "Artist Title Label ABC012",
+      "catno": "ABC012",
+      "genres": "house / dubtechno",
+      "thread_ids": "t1",
+      "msg_id": "m1",
+      "received": "2026-11-20T10:15:00.000Z",
+      "subject": "Promo ABC012",
+      "shop": "claudio@ultrasuoni.it"
+     },
+     {
+      "status": "open",
+      "personal": "",
+      "priority": "",
+      "notes": "",
+      "id": "L7fd12c61",
+      "url": "https://www.deejay.de/ABC012",
+      "host": "deejay.de",
+      "kind": "deejay",
+      "context": "huge tip",
+      "catno": "ABC012",
+      "genres": "house / dubtechno",
+      "thread_ids": "t1",
+      "msg_id": "m1",
+      "received": "2026-11-20T10:15:00.000Z",
+      "subject": "Promo ABC012",
+      "shop": "claudio@ultrasuoni.it"
+     }
+    ],
+    "threadAdds": []
+   }
+  },
+  {
+   "name": "thread without _us/z_general is skipped",
+   "args": [
+    {},
+    [
+     {
+      "id": "t1",
+      "labels": [
+       "_us",
+       "_us/dubtechno"
+      ],
+      "subject": "Promo ABC012",
+      "messages": [
+       {
+        "id": "m0",
+        "from": "Marco <me@example.com>",
+        "body": "ordino https://artist.bandcamp.com/album/title",
+        "date": "2026-11-19T09:00:00.000Z",
+        "subject": "Re: Promo"
+       },
+       {
+        "id": "m1",
+        "from": "Claudio <claudio@ultrasuoni.it>",
+        "body": "*Artist Title Label ABC012*\nhttps://artist.bandcamp.com/album/title\n\nhuge tip\nhttps://www.deejay.de/ABC012\n\nOn Mon, 1 Dec 2025 wrote:\n> https://old.example.com/x",
+        "date": "2026-11-20T10:15:00.000Z",
+        "subject": "Promo ABC012"
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "email": "claudio@ultrasuoni.it",
+      "name": "Ultrasuoni",
+      "order": "mail",
+      "cart": ""
+     },
+     {
+      "email": "info@deejay.de",
+      "name": "deejay",
+      "order": "web",
+      "cart": ""
+     }
+    ],
+    {
+     "nonGenre": [
+      "_us",
+      "_us/_orders",
+      "_us/_priority",
+      "_us/z_general"
+     ],
+     "personalWord": "marco"
+    }
+   ],
+   "expect": {
+    "adds": [],
+    "threadAdds": []
+   }
+  },
+  {
+   "name": "z_general only in a sub-label does not count",
+   "args": [
+    {},
+    [
+     {
+      "id": "t1",
+      "labels": [
+       "_us/z_general/.house"
+      ],
+      "subject": "Promo ABC012",
+      "messages": [
+       {
+        "id": "m0",
+        "from": "Marco <me@example.com>",
+        "body": "ordino https://artist.bandcamp.com/album/title",
+        "date": "2026-11-19T09:00:00.000Z",
+        "subject": "Re: Promo"
+       },
+       {
+        "id": "m1",
+        "from": "Claudio <claudio@ultrasuoni.it>",
+        "body": "*Artist Title Label ABC012*\nhttps://artist.bandcamp.com/album/title\n\nhuge tip\nhttps://www.deejay.de/ABC012\n\nOn Mon, 1 Dec 2025 wrote:\n> https://old.example.com/x",
+        "date": "2026-11-20T10:15:00.000Z",
+        "subject": "Promo ABC012"
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "email": "claudio@ultrasuoni.it",
+      "name": "Ultrasuoni",
+      "order": "mail",
+      "cart": ""
+     },
+     {
+      "email": "info@deejay.de",
+      "name": "deejay",
+      "order": "web",
+      "cart": ""
+     }
+    ],
+    {
+     "nonGenre": [
+      "_us",
+      "_us/_orders",
+      "_us/_priority",
+      "_us/z_general"
+     ],
+     "personalWord": "marco"
+    }
+   ],
+   "expect": {
+    "adds": [],
+    "threadAdds": []
+   }
+  },
+  {
+   "name": "existing link is never duplicated, its thread is added",
+   "args": [
+    {
+     "L5e9faec9": true
+    },
+    [
+     {
+      "id": "t1",
+      "labels": [
+       "_us",
+       "_us/z_general",
+       "_us/z_general/.house",
+       "_us/dubtechno"
+      ],
+      "subject": "Promo ABC012",
+      "messages": [
+       {
+        "id": "m0",
+        "from": "Marco <me@example.com>",
+        "body": "ordino https://artist.bandcamp.com/album/title",
+        "date": "2026-11-19T09:00:00.000Z",
+        "subject": "Re: Promo"
+       },
+       {
+        "id": "m1",
+        "from": "Claudio <claudio@ultrasuoni.it>",
+        "body": "*Artist Title Label ABC012*\nhttps://artist.bandcamp.com/album/title\n\nhuge tip\nhttps://www.deejay.de/ABC012\n\nOn Mon, 1 Dec 2025 wrote:\n> https://old.example.com/x",
+        "date": "2026-11-20T10:15:00.000Z",
+        "subject": "Promo ABC012"
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "email": "claudio@ultrasuoni.it",
+      "name": "Ultrasuoni",
+      "order": "mail",
+      "cart": ""
+     },
+     {
+      "email": "info@deejay.de",
+      "name": "deejay",
+      "order": "web",
+      "cart": ""
+     }
+    ],
+    {
+     "nonGenre": [
+      "_us",
+      "_us/_orders",
+      "_us/_priority",
+      "_us/z_general"
+     ],
+     "personalWord": "marco"
+    }
+   ],
+   "expect": {
+    "adds": [
+     {
+      "status": "open",
+      "personal": "",
+      "priority": "",
+      "notes": "",
+      "id": "L7fd12c61",
+      "url": "https://www.deejay.de/ABC012",
+      "host": "deejay.de",
+      "kind": "deejay",
+      "context": "huge tip",
+      "catno": "ABC012",
+      "genres": "house / dubtechno",
+      "thread_ids": "t1",
+      "msg_id": "m1",
+      "received": "2026-11-20T10:15:00.000Z",
+      "subject": "Promo ABC012",
+      "shop": "claudio@ultrasuoni.it"
+     }
+    ],
+    "threadAdds": [
+     {
+      "id": "L5e9faec9",
+      "tid": "t1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "all links exist: only thread additions",
+   "args": [
+    {
+     "L5e9faec9": true,
+     "L7fd12c61": true
+    },
+    [
+     {
+      "id": "t1",
+      "labels": [
+       "_us",
+       "_us/z_general",
+       "_us/z_general/.house",
+       "_us/dubtechno"
+      ],
+      "subject": "Promo ABC012",
+      "messages": [
+       {
+        "id": "m0",
+        "from": "Marco <me@example.com>",
+        "body": "ordino https://artist.bandcamp.com/album/title",
+        "date": "2026-11-19T09:00:00.000Z",
+        "subject": "Re: Promo"
+       },
+       {
+        "id": "m1",
+        "from": "Claudio <claudio@ultrasuoni.it>",
+        "body": "*Artist Title Label ABC012*\nhttps://artist.bandcamp.com/album/title\n\nhuge tip\nhttps://www.deejay.de/ABC012\n\nOn Mon, 1 Dec 2025 wrote:\n> https://old.example.com/x",
+        "date": "2026-11-20T10:15:00.000Z",
+        "subject": "Promo ABC012"
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "email": "claudio@ultrasuoni.it",
+      "name": "Ultrasuoni",
+      "order": "mail",
+      "cart": ""
+     },
+     {
+      "email": "info@deejay.de",
+      "name": "deejay",
+      "order": "web",
+      "cart": ""
+     }
+    ],
+    {
+     "nonGenre": [
+      "_us",
+      "_us/_orders",
+      "_us/_priority",
+      "_us/z_general"
+     ],
+     "personalWord": "marco"
+    }
+   ],
+   "expect": {
+    "adds": [],
+    "threadAdds": [
+     {
+      "id": "L5e9faec9",
+      "tid": "t1"
+     },
+     {
+      "id": "L7fd12c61",
+      "tid": "t1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "same link twice in one thread: one card, no thread add",
+   "args": [
+    {},
+    [
+     {
+      "id": "t2",
+      "labels": [
+       "_us/z_general"
+      ],
+      "subject": "Two",
+      "messages": [
+       {
+        "id": "a",
+        "from": "claudio@ultrasuoni.it",
+        "body": "Two\nhttps://label.bandcamp.com/album/two",
+        "date": "2026-11-02T08:00:00.000Z",
+        "subject": "Two"
+       },
+       {
+        "id": "b",
+        "from": "claudio@ultrasuoni.it",
+        "body": "again\nhttps://label.bandcamp.com/album/two",
+        "date": "2026-11-03T08:00:00.000Z",
+        "subject": "Two again"
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "email": "claudio@ultrasuoni.it",
+      "name": "Ultrasuoni",
+      "order": "mail",
+      "cart": ""
+     },
+     {
+      "email": "info@deejay.de",
+      "name": "deejay",
+      "order": "web",
+      "cart": ""
+     }
+    ],
+    {
+     "nonGenre": [
+      "_us",
+      "_us/_orders",
+      "_us/_priority",
+      "_us/z_general"
+     ],
+     "personalWord": "marco"
+    }
+   ],
+   "expect": {
+    "adds": [
+     {
+      "status": "open",
+      "personal": "",
+      "priority": "",
+      "notes": "",
+      "id": "L99e6b14a",
+      "url": "https://label.bandcamp.com/album/two",
+      "host": "label.bandcamp.com",
+      "kind": "bandcamp",
+      "context": "Two",
+      "catno": "",
+      "genres": "",
+      "thread_ids": "t2",
+      "msg_id": "a",
+      "received": "2026-11-02T08:00:00.000Z",
+      "subject": "Two",
+      "shop": "claudio@ultrasuoni.it"
+     }
+    ],
+    "threadAdds": []
+   }
+  },
+  {
+   "name": "same link in two threads of the batch: card from the first, thread add for the second (once)",
+   "args": [
+    {},
+    [
+     {
+      "id": "t2",
+      "labels": [
+       "_us/z_general"
+      ],
+      "subject": "Two",
+      "messages": [
+       {
+        "id": "a",
+        "from": "claudio@ultrasuoni.it",
+        "body": "Two\nhttps://label.bandcamp.com/album/two",
+        "date": "2026-11-02T08:00:00.000Z",
+        "subject": "Two"
+       }
+      ]
+     },
+     {
+      "id": "t3",
+      "labels": [
+       "_us/z_general"
+      ],
+      "subject": "Two again",
+      "messages": [
+       {
+        "id": "c",
+        "from": "claudio@ultrasuoni.it",
+        "body": "Two\nhttps://label.bandcamp.com/album/two",
+        "date": "2026-11-09T08:00:00.000Z",
+        "subject": "Two again"
+       },
+       {
+        "id": "d",
+        "from": "claudio@ultrasuoni.it",
+        "body": "Two\nhttps://label.bandcamp.com/album/two",
+        "date": "2026-11-10T08:00:00.000Z",
+        "subject": "Two again"
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "email": "claudio@ultrasuoni.it",
+      "name": "Ultrasuoni",
+      "order": "mail",
+      "cart": ""
+     },
+     {
+      "email": "info@deejay.de",
+      "name": "deejay",
+      "order": "web",
+      "cart": ""
+     }
+    ],
+    {
+     "nonGenre": [
+      "_us",
+      "_us/_orders",
+      "_us/_priority",
+      "_us/z_general"
+     ],
+     "personalWord": "marco"
+    }
+   ],
+   "expect": {
+    "adds": [
+     {
+      "status": "open",
+      "personal": "",
+      "priority": "",
+      "notes": "",
+      "id": "L99e6b14a",
+      "url": "https://label.bandcamp.com/album/two",
+      "host": "label.bandcamp.com",
+      "kind": "bandcamp",
+      "context": "Two",
+      "catno": "",
+      "genres": "",
+      "thread_ids": "t2",
+      "msg_id": "a",
+      "received": "2026-11-02T08:00:00.000Z",
+      "subject": "Two",
+      "shop": "claudio@ultrasuoni.it"
+     }
+    ],
+    "threadAdds": [
+     {
+      "id": "L99e6b14a",
+      "tid": "t3"
+     }
+    ]
+   }
+  },
+  {
+   "name": "personal word in the subject and the _priority label set the flags; z_general/_priority are not genres",
+   "args": [
+    {},
+    [
+     {
+      "id": "t4",
+      "labels": [
+       "_us/z_general",
+       "_us/_priority",
+       "_us/minimal"
+      ],
+      "subject": "For Marco: Two",
+      "messages": [
+       {
+        "id": "e",
+        "from": "info@deejay.de",
+        "body": "https://www.deejay.de/ABC012",
+        "date": "2026-11-05T08:00:00.000Z",
+        "subject": "For Marco: Two"
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "email": "claudio@ultrasuoni.it",
+      "name": "Ultrasuoni",
+      "order": "mail",
+      "cart": ""
+     },
+     {
+      "email": "info@deejay.de",
+      "name": "deejay",
+      "order": "web",
+      "cart": ""
+     }
+    ],
+    {
+     "nonGenre": [
+      "_us",
+      "_us/_orders",
+      "_us/_priority",
+      "_us/z_general"
+     ],
+     "personalWord": "marco"
+    }
+   ],
+   "expect": {
+    "adds": [
+     {
+      "status": "open",
+      "personal": "yes",
+      "priority": "yes",
+      "notes": "",
+      "id": "L7fd12c61",
+      "url": "https://www.deejay.de/ABC012",
+      "host": "deejay.de",
+      "kind": "deejay",
+      "context": "",
+      "catno": "ABC012",
+      "genres": "minimal",
+      "thread_ids": "t4",
+      "msg_id": "e",
+      "received": "2026-11-05T08:00:00.000Z",
+      "subject": "For Marco: Two",
+      "shop": "info@deejay.de"
+     }
+    ],
+    "threadAdds": []
+   }
+  },
+  {
+   "name": "no threads",
+   "args": [
+    {},
+    [],
+    [
+     {
+      "email": "claudio@ultrasuoni.it",
+      "name": "Ultrasuoni",
+      "order": "mail",
+      "cart": ""
+     },
+     {
+      "email": "info@deejay.de",
+      "name": "deejay",
+      "order": "web",
+      "cart": ""
+     }
+    ],
+    {
+     "nonGenre": [
+      "_us",
+      "_us/_orders",
+      "_us/_priority",
+      "_us/z_general"
+     ],
+     "personalWord": "marco"
+    }
+   ],
+   "expect": {
+    "adds": [],
+    "threadAdds": []
+   }
+  },
+  {
+   "name": "no opts given",
+   "args": [
+    {},
+    [
+     {
+      "id": "t5",
+      "labels": [
+       "_us/z_general"
+      ],
+      "subject": "x",
+      "messages": [
+       {
+        "id": "f",
+        "from": "claudio@ultrasuoni.it",
+        "body": "x\nhttps://label.bandcamp.com/album/two",
+        "date": "2026-11-02T08:00:00.000Z",
+        "subject": "x"
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "email": "claudio@ultrasuoni.it",
+      "name": "Ultrasuoni",
+      "order": "mail",
+      "cart": ""
+     },
+     {
+      "email": "info@deejay.de",
+      "name": "deejay",
+      "order": "web",
+      "cart": ""
+     }
+    ],
+    {}
+   ],
+   "expect": {
+    "adds": [
+     {
+      "status": "open",
+      "personal": "",
+      "priority": "",
+      "notes": "",
+      "id": "L99e6b14a",
+      "url": "https://label.bandcamp.com/album/two",
+      "host": "label.bandcamp.com",
+      "kind": "bandcamp",
+      "context": "x",
+      "catno": "",
+      "genres": "",
+      "thread_ids": "t5",
+      "msg_id": "f",
+      "received": "2026-11-02T08:00:00.000Z",
+      "subject": "x",
+      "shop": "claudio@ultrasuoni.it"
+     }
+    ],
+    "threadAdds": []
+   }
+  }
+ ]
+}

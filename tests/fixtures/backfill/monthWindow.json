@@ -1,0 +1,8 @@
+{"fn": "monthWindow", "cases": [
+  {"name": "plain", "args": ["2026-11-30"], "expect": {"from": "2026-10-30", "to": "2026-11-30"}},
+  {"name": "clamped to Feb (non leap)", "args": ["2026-03-31"], "expect": {"from": "2026-02-28", "to": "2026-03-31"}},
+  {"name": "clamped to Feb (leap year)", "args": ["2028-03-31"], "expect": {"from": "2028-02-29", "to": "2028-03-31"}},
+  {"name": "30-day month", "args": ["2026-05-31"], "expect": {"from": "2026-04-30", "to": "2026-05-31"}},
+  {"name": "January goes to December of the year before", "args": ["2027-01-15"], "expect": {"from": "2026-12-15", "to": "2027-01-15"}},
+  {"name": "chained: previous from is the next to", "args": ["2026-02-28"], "expect": {"from": "2026-01-28", "to": "2026-02-28"}}
+]}

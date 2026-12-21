@@ -1,0 +1,7 @@
+{"fn": "promoQuery", "cases": [
+  {"name": "two shops", "args": [[{"email": "a@shop.it", "order": "mail"}, {"email": "b@shop.nl", "order": "web"}], {"from": "2026-11-12", "to": "2026-12-12"}],
+   "expect": "(from:a@shop.it OR from:b@shop.nl) label:_us-z_general -subject:totale after:2026/11/12 before:2026/12/12"},
+  {"name": "one shop", "args": [[{"email": "a@shop.it", "order": "mail"}], {"from": "2026-01-01", "to": "2026-02-01"}],
+   "expect": "(from:a@shop.it) label:_us-z_general -subject:totale after:2026/01/01 before:2026/02/01"},
+  {"name": "no shops -> empty query", "args": [[], {"from": "2026-01-01", "to": "2026-02-01"}], "expect": ""}
+]}

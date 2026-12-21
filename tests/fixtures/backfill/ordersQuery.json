@@ -1,0 +1,6 @@
+{"fn": "ordersQuery", "cases": [
+  {"name": "only mail-order shops", "args": [[{"email": "a@shop.it", "order": "mail"}, {"email": "b@shop.nl", "order": "web"}, {"email": "c@shop.de", "order": "mail"}], {"from": "2026-11-12", "to": "2026-12-12"}],
+   "expect": "in:sent (to:a@shop.it OR to:c@shop.de) after:2026/11/12 before:2026/12/12"},
+  {"name": "only web shops -> empty", "args": [[{"email": "b@shop.nl", "order": "web"}], {"from": "2026-11-12", "to": "2026-12-12"}], "expect": ""},
+  {"name": "no shops -> empty", "args": [[], {"from": "2026-11-12", "to": "2026-12-12"}], "expect": ""}
+]}

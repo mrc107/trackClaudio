@@ -1,0 +1,4 @@
+{"fn": "newJob", "cases": [
+  {"name": "totali job", "args": [{"from": "2026-11-12", "to": "2026-12-12"}, "2026-12-21T09:30:00.000Z"],
+   "expect": {"id": "totali-2026-11-12-2026-12-12", "kind": "totali", "from": "2026-11-12", "to": "2026-12-12", "status": "pending", "created_at": "2026-12-21T09:30:00.000Z", "done_at": "", "notes": ""}}
+]}

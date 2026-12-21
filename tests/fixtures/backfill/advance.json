@@ -1,0 +1,18 @@
+{"fn": "advance", "cases": [
+  {"name": "1 promos: full page keeps the phase, offset grows", "args": [{"loadedBack": "2026-11-30", "job": {"from": "2026-10-30", "to": "2026-11-30", "phase": "promos", "offset": 0}}, {"type": "page", "count": 50, "pageSize": 50}],
+   "expect": {"loadedBack": "2026-11-30", "job": {"from": "2026-10-30", "to": "2026-11-30", "phase": "promos", "offset": 50}}},
+  {"name": "2 promos: second full page", "args": [{"loadedBack": "2026-11-30", "job": {"from": "2026-10-30", "to": "2026-11-30", "phase": "promos", "offset": 50}}, {"type": "page", "count": 50, "pageSize": 50}],
+   "expect": {"loadedBack": "2026-11-30", "job": {"from": "2026-10-30", "to": "2026-11-30", "phase": "promos", "offset": 100}}},
+  {"name": "3 promos: short page ends the phase", "args": [{"loadedBack": "2026-11-30", "job": {"from": "2026-10-30", "to": "2026-11-30", "phase": "promos", "offset": 100}}, {"type": "page", "count": 12, "pageSize": 50}],
+   "expect": {"loadedBack": "2026-11-30", "job": {"from": "2026-10-30", "to": "2026-11-30", "phase": "orders", "offset": 0}}},
+  {"name": "4 orders: empty page ends the phase", "args": [{"loadedBack": "2026-11-30", "job": {"from": "2026-10-30", "to": "2026-11-30", "phase": "orders", "offset": 0}}, {"type": "page", "count": 0, "pageSize": 50}],
+   "expect": {"loadedBack": "2026-11-30", "job": {"from": "2026-10-30", "to": "2026-11-30", "phase": "jobs", "offset": 0}}},
+  {"name": "5 jobs: job row added -> finished, loadedBack moves back", "args": [{"loadedBack": "2026-11-30", "job": {"from": "2026-10-30", "to": "2026-11-30", "phase": "jobs", "offset": 0}}, {"type": "jobAdded"}],
+   "expect": {"loadedBack": "2026-10-30", "job": null}},
+  {"name": "page event in phase jobs is ignored", "args": [{"loadedBack": "2026-11-30", "job": {"from": "2026-10-30", "to": "2026-11-30", "phase": "jobs", "offset": 0}}, {"type": "page", "count": 5, "pageSize": 50}],
+   "expect": {"loadedBack": "2026-11-30", "job": {"from": "2026-10-30", "to": "2026-11-30", "phase": "jobs", "offset": 0}}},
+  {"name": "jobAdded before the jobs phase is ignored", "args": [{"loadedBack": "2026-11-30", "job": {"from": "2026-10-30", "to": "2026-11-30", "phase": "orders", "offset": 3}}, {"type": "jobAdded"}],
+   "expect": {"loadedBack": "2026-11-30", "job": {"from": "2026-10-30", "to": "2026-11-30", "phase": "orders", "offset": 3}}},
+  {"name": "no job running: any event is ignored", "args": [{"loadedBack": "2026-11-30", "job": null}, {"type": "page", "count": 5, "pageSize": 50}],
+   "expect": {"loadedBack": "2026-11-30", "job": null}}
+]}
