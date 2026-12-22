@@ -25,7 +25,9 @@ Nothing here is real data: artists, titles, shops and links are invented.
 
 ## How they are made and replayed
 
-- `parse/`, `orders/`, `labels/` are **generated**: `node scripts/gen-fixtures.js` runs the current JavaScript on the inputs written in that script and stores the results as `expect`. So they record real behaviour, including quirks (see below). Re-running rewrites the files: check `git diff`; a changed `expect` means a rule changed.
+- `parse/`, `orders/`, `labels/` are **generated** from the inputs written in `scripts/gen-fixtures.js`, by running the current JavaScript; `expect` is whatever the code returns, so they record real behaviour, including quirks (see below).
+  - `node scripts/gen-fixtures.js` (same as `--check`, the default) regenerates in memory, compares with the files on disk, lists differing files and exits 1. It writes nothing. `tests/fixtures_generator_check.test.js` runs it, so a behaviour change fails `node --test` until the fixtures are regenerated on purpose.
+  - `node scripts/gen-fixtures.js --write` rewrites the files. Do this only when a rule was meant to change, and review `git diff`: a changed `expect` is a changed rule.
 - `backfill/` is hand-written.
 - Replay in JavaScript: `tests/backfill.test.js`, `tests/fixtures_replay_parse.test.js`, `tests/fixtures_replay_orders.test.js`, `tests/fixtures_replay_labels.test.js`. Run everything with `node --test`.
 

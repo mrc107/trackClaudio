@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Generates the shared JSON fixtures in tests/fixtures/{parse,orders,labels}/ by RUNNING the current JavaScript.
-// Inputs are written here; "expect" is whatever Parse.js / orders.js / backfill.js return today. Run: node scripts/gen-fixtures.js
-// Re-running rewrites the files: review `git diff` afterwards, a changed expectation means the rule changed.
+// Inputs are written here; "expect" is whatever Parse.js / orders.js / backfill.js return today. Run: node scripts/gen-fixtures.js [--check|--write]
+// Default = --check: regenerates in memory, compares with the files on disk, exits 1 listing differing files, writes nothing.
+// --write rewrites the files (then review `git diff`: a changed expectation means a rule changed).
 // All names, shops and links are invented.
 'use strict';
 const fs = require('fs');
@@ -10,6 +11,9 @@ global.P = require('../Parse.js');
 global.O = require('../orders.js');
 const B = require('../backfill.js');
 
+const WRITE = process.argv.includes('--write');
+if (WRITE && process.argv.includes('--check')) { console.error('use --check or --write, not both'); process.exit(2); }
+const differ = [];
 const root = path.join(__dirname, '..', 'tests', 'fixtures');
 const SHOPS = [
   { email: 'promo@shopone.example', name: 'Shop One', order: 'mail', cart: '' },
@@ -78,8 +82,8 @@ const parse = {
     ['a bare "your order" is not enough', ['About your order', 'see you soon']],
   ],
   keepThread: [
-    ['no taste labels: everything kept', [[], 'marco', [], 'Nova - Slow Light']],
-    ['subject mentions the personal word (case-insensitive)', [['_us/house'], 'marco', ['_us/techno'], 'MARCO this one is for you']],
+    ['no taste labels: everything kept', [[], 'alex', [], 'Nova - Slow Light']],
+    ['subject mentions the personal word (case-insensitive)', [['_us/house'], 'alex', ['_us/techno'], 'ALEX this one is for you']],
   ],
   shopFor: [
     ['address inside Name <addr>', [SHOPS, 'Shop One <Promo@ShopOne.example>']],
@@ -147,8 +151,11 @@ const labels = {
 const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
 function write(dirName, mod, table, fns) {
   const dir = path.join(root, dirName);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.readdirSync(dir).filter((f) => f.endsWith('.json')).forEach((f) => fs.unlinkSync(path.join(dir, f)));   // drop files of removed cases
+  const want = {};
+  if (WRITE) {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.readdirSync(dir).filter((f) => f.endsWith('.json')).forEach((f) => fs.unlinkSync(path.join(dir, f)));   // drop files of removed cases
+  }
   let n = 0;
   Object.keys(table).forEach((fn) => {
     if (typeof mod[fn] !== 'function') throw new Error(dirName + ': no function ' + fn);
@@ -160,10 +167,20 @@ function write(dirName, mod, table, fns) {
       return { name, args: clone(args), expect };
     });
     const text = '{"fn": ' + JSON.stringify(fn) + ', "cases": [\n' + cases.map((c) => '  ' + JSON.stringify(c)).join(',\n') + '\n]}\n';
-    fs.writeFileSync(path.join(dir, fn + '.json'), text);
+    want[fn + '.json'] = text;
+    if (WRITE) fs.writeFileSync(path.join(dir, fn + '.json'), text);
   });
+  if (!WRITE) {
+    const have = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')) : [];
+    Object.keys(want).forEach((f) => { if (!have.includes(f) || fs.readFileSync(path.join(dir, f), 'utf8') !== want[f]) differ.push(dirName + '/' + f); });
+    have.forEach((f) => { if (!(f in want)) differ.push(dirName + '/' + f + ' (no longer generated)'); });
+  }
   console.log(dirName + ': ' + n + ' cases in ' + Object.keys(table).length + ' files');
 }
 write('parse', P, parse);
 write('orders', O, orders);
 write('labels', B, labels);
+if (!WRITE) {
+  if (differ.length) { console.error('Fixtures differ from the current code (run with --write only if the change is intended):\n  ' + differ.join('\n  ')); process.exit(1); }
+  console.log('fixtures match the current code');
+}

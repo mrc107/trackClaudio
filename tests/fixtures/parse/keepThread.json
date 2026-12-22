@@ -1,4 +1,4 @@
 {"fn": "keepThread", "cases": [
-  {"name":"no taste labels: everything kept","args":[[],"marco",[],"Nova - Slow Light"],"expect":{"keep":true,"personal":false}},
-  {"name":"subject mentions the personal word (case-insensitive)","args":[["_us/house"],"marco",["_us/techno"],"MARCO this one is for you"],"expect":{"keep":true,"personal":true}}
+  {"name":"no taste labels: everything kept","args":[[],"alex",[],"Nova - Slow Light"],"expect":{"keep":true,"personal":false}},
+  {"name":"subject mentions the personal word (case-insensitive)","args":[["_us/house"],"alex",["_us/techno"],"ALEX this one is for you"],"expect":{"keep":true,"personal":true}}
 ]}
