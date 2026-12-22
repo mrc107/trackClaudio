@@ -326,7 +326,7 @@ function api_audio(url) {
  * The order body is "ordino" + the original promo link on its own line, as a hyperlink.
  * After order/skip, every thread whose links are all ordered/skipped is archived; reopen moves them back.
  */
-function api_act(id, action) {
+function api_act(id, action, draftOnly) {
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -340,7 +340,7 @@ function api_act(id, action) {
       out.web = P.cartUrl(shop, r, fetch_); out.shop = shop.name;
       r.web_order = new Date(); r.notes = trim_((r.notes ? r.notes + ' | ' : '') + 'opened ' + shop.name + ', waiting for its confirmation mail');
     } else if (action === 'order') {
-      var send = PropertiesService.getScriptProperties().getProperty('SEND_ORDERS') === 'true';
+      var send = PropertiesService.getScriptProperties().getProperty('SEND_ORDERS') === 'true' && !draftOnly;   // draftOnly: the phone page never sends mail
       var msg = GmailApp.getMessageById(r.msg_id);
       var body = P.orderBody(r.url);
       var opts = { subject: orderSubject_(r), htmlBody: body.html };

@@ -187,3 +187,15 @@ test('reopen forgets the waiting web order, so a later confirmation does not clo
   ctx.confirmWebOrders_(db());
   assert.equal(statusOf(sheets), 'open');
 });
+
+test('draftOnly: with SEND_ORDERS on, a phone order still only makes a draft; without it, it sends', () => {
+  const shops = [['email', 'name', 'order', 'cart'], ['promo@mailshop.com', 'Mail Shop', 'mail', '']];
+  const mk = () => backend({ shopRows: shops, linkRows: [[...HEAD, 'shop'], [...row({ id: 'a', status: 'open', url: 'https://mailshop.com/x', msg_id: 'm1' }), 'promo@mailshop.com']] });
+  const a = mk(); a.props.SEND_ORDERS = 'true';
+  const out = a.ctx.api_act('a', 'order', true);
+  assert.equal(out.draft, true); assert.equal(out.sent, undefined);
+  assert.deepEqual(a.sent, { drafts: 1, replies: 0 });
+  const b = mk(); b.props.SEND_ORDERS = 'true';
+  b.ctx.api_act('a', 'order');
+  assert.deepEqual(b.sent, { drafts: 0, replies: 1 }, 'desktop behaviour unchanged');
+});
