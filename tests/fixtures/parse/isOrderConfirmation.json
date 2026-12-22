@@ -1,0 +1,3 @@
+{"fn": "isOrderConfirmation", "cases": [
+  {"name":"a bare \"your order\" is not enough","args":["About your order","see you soon"],"expect":false}
+]}

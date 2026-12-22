@@ -1,0 +1,4 @@
+{"fn": "releaseKey", "cases": [
+  {"name":"accents and format words","args":["Måuriziö","Ploy 12\" LP"],"expect":"maurizio|ploy"},
+  {"name":"empty artist","args":["","Thresholds EP"],"expect":"|thresholds"}
+]}

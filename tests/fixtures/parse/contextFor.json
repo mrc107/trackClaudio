@@ -1,0 +1,6 @@
+{"fn": "contextFor", "cases": [
+  {"name":"title line right above the link","args":["*Nova Quartet - Slow Light - NQ012*\nhttps://shop.example/item1","https://shop.example/item1"],"expect":"Nova Quartet - Slow Light - NQ012"},
+  {"name":"text after the link on the same line is appended","args":["*Nova Quartet - Slow Light*\nhttps://shop.example/item1 huge tip","https://shop.example/item1"],"expect":"Nova Quartet - Slow Light · huge tip"},
+  {"name":"previous link means no own context","args":["https://shop.example/a\nhttps://shop.example/b","https://shop.example/b"],"expect":""},
+  {"name":"\"image\" lines are skipped","args":["Short Span imageShort Span image\n*Short Span - Echoes*\nhttps://shop.example/e","https://shop.example/e"],"expect":"Short Span - Echoes"}
+]}

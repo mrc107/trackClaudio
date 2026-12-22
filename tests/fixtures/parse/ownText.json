@@ -1,0 +1,6 @@
+{"fn": "ownText", "cases": [
+  {"name":"English quote header cuts the thread","args":["ordino\n\nOn Sat, 19 Dec 2026 at 13:54, Shop <promo@shopone.example> wrote:\n> https://shop.example/old"],"expect":"ordino"},
+  {"name":"Italian quote header cuts the thread","args":["ok per me\n\nIl 19 dic 2026 alle 13:54 Shop ha scritto:\n> https://shop.example/old"],"expect":"ok per me"},
+  {"name":"> lines dropped when own text remains","args":["mine https://a.example/x\n> quoted https://b.example/y"],"expect":"mine https://a.example/x"},
+  {"name":"whole promo pasted as quote is used when nothing else is left","args":["> *Nova Quartet - Slow Light*\n> https://shop.example/item7"],"expect":"*Nova Quartet - Slow Light*\nhttps://shop.example/item7"}
+]}

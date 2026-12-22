@@ -1,0 +1,5 @@
+{"fn": "isOrderText", "cases": [
+  {"name":"ordino","args":["ordino"],"expect":true},
+  {"name":"due copie","args":["ne prendo due copie"],"expect":true},
+  {"name":"not an order","args":["check ordini vecchi"],"expect":false}
+]}

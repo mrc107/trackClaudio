@@ -1,0 +1,5 @@
+{"fn": "guessCatno", "cases": [
+  {"name":"catno in title text","args":[["Nova Quartet - Slow Light NQ012"]],"expect":"NQ012"},
+  {"name":"catno from url slug","args":[["","https://shop.example/203471-nio02-beltrac-afterimage/"]],"expect":"NIO02"},
+  {"name":"digit-first catno","args":[["Release 7VFA001 out now"]],"expect":"7VFA001"}
+]}

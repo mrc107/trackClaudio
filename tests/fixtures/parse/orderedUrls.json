@@ -1,0 +1,4 @@
+{"fn": "orderedUrls", "cases": [
+  {"name":"several links: keep those matching the subject","args":["Re: Nova - Slowlight","ordino\n> https://shop.example/nova-slowlight-12\n> https://shop.example/other-thing"],"expect":["https://shop.example/nova-slowlight-12"]},
+  {"name":"angle-bracket link inside quote","args":["Re: Nova - Slowlight","ordino\n> <https://shop.example/nova-slowlight>"],"expect":["https://shop.example/nova-slowlight"]}
+]}

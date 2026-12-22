@@ -1,0 +1,3 @@
+{"fn": "hostOf", "cases": [
+  {"name":"www stripped, lowercased","args":["https://WWW.Nova.Bandcamp.com/album/x"],"expect":"nova.bandcamp.com"}
+]}

@@ -1,0 +1,4 @@
+{"fn": "linkId", "cases": [
+  {"name":"stable id for a url","args":["https://shop.example/item1.html"],"expect":"L7af05636"},
+  {"name":"same id for the normalised variant","args":["http://www.shop.example/item1.html/"],"expect":"L7af05636"}
+]}

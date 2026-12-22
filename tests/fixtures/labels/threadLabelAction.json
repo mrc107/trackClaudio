@@ -1,0 +1,13 @@
+{"fn": "threadLabelAction", "cases": [
+  {"name":"single decided link (skipped), label there -> remove","args":[[{"status":"skipped","zg_removed":""}],true],"expect":"remove"},
+  {"name":"single decided link (ordered), label there -> remove","args":[[{"status":"ordered","zg_removed":""}],true],"expect":"remove"},
+  {"name":"single decided link (wishlist), label there -> remove","args":[[{"status":"wishlist","zg_removed":""}],true],"expect":"remove"},
+  {"name":"mixed decided statuses, label there -> remove","args":[[{"status":"skipped","zg_removed":""},{"status":"ordered","zg_removed":""},{"status":"wishlist","zg_removed":""}],true],"expect":"remove"},
+  {"name":"one link still open among decided -> keep label","args":[[{"status":"skipped","zg_removed":""},{"status":"ordered","zg_removed":""},{"status":"open","zg_removed":""}],true],"expect":null},
+  {"name":"all decided, label already gone -> nothing","args":[[{"status":"ordered","zg_removed":"yes"},{"status":"skipped","zg_removed":"yes"}],false],"expect":null},
+  {"name":"we removed the label, a link is reopened -> add back","args":[[{"status":"ordered","zg_removed":"yes"},{"status":"open","zg_removed":"yes"}],false],"expect":"add"},
+  {"name":"reopened with label still on -> nothing","args":[[{"status":"open","zg_removed":"yes"}],true],"expect":null},
+  {"name":"open, label absent, we did not remove it -> nothing","args":[[{"status":"open","zg_removed":""},{"status":"skipped","zg_removed":""}],false],"expect":null},
+  {"name":"reopen: only one sibling carries the flag -> add back","args":[[{"status":"skipped","zg_removed":"yes"},{"status":"open","zg_removed":""}],false],"expect":"add"},
+  {"name":"no siblings -> nothing","args":[[],true],"expect":null}
+]}

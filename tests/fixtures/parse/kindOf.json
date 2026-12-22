@@ -1,0 +1,7 @@
+{"fn": "kindOf", "cases": [
+  {"name":"bandcamp subdomain","args":["https://nova.bandcamp.com/album/slow-light"],"expect":"bandcamp"},
+  {"name":"soundcloud","args":["https://soundcloud.com/nova/slow-light"],"expect":"soundcloud"},
+  {"name":"youtube.com","args":["https://www.youtube.com/watch?v=dQw4w9WgXcQ"],"expect":"youtube"},
+  {"name":"deejay.de","args":["https://www.deejay.de/Nova_Vinyl__1160044"],"expect":"deejay"},
+  {"name":"clone.nl is a plain store","args":["https://clone.nl/item85789.html"],"expect":"store"}
+]}

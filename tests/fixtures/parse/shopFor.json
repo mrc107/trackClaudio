@@ -1,0 +1,3 @@
+{"fn": "shopFor", "cases": [
+  {"name":"address inside Name <addr>","args":[[{"email":"promo@shopone.example","name":"Shop One","order":"mail","cart":""},{"email":"orders@webshop.example","name":"Web Shop","order":"web","cart":"shopify"}],"Shop One <Promo@ShopOne.example>"],"expect":{"email":"promo@shopone.example","name":"Shop One","order":"mail","cart":""}}
+]}

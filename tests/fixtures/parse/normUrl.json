@@ -1,0 +1,4 @@
+{"fn": "normUrl", "cases": [
+  {"name":"http, www, case and trailing slash fold together","args":["HTTP://WWW.Shop.Example/Rel/"],"expect":"https://shop.example/rel"},
+  {"name":"soundcloud si= param removed","args":["https://soundcloud.com/nova/slow-light?si=abc123"],"expect":"https://soundcloud.com/nova/slow-light"}
+]}

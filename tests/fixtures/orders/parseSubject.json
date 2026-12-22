@@ -1,0 +1,7 @@
+{"fn": "parseSubject", "cases": [
+  {"name":"Artist - Title","args":["Nova Quartet - Slow Light"],"expect":{"artist":"Nova Quartet","title":"Slow Light","forWhom":""}},
+  {"name":"shop suffix removed","args":["Nova Quartet - Slow Light(12inch) - CLONE.NL"],"expect":{"artist":"Nova Quartet","title":"Slow Light(12inch)","forWhom":""}},
+  {"name":"label prefix: last two parts win","args":["Real Label - Nova Quartet - Slow Light"],"expect":{"artist":"Nova Quartet","title":"Slow Light","forWhom":""}},
+  {"name":"ANNA[artist]-[title] form","args":["Fwd: ANNA[Nova Quartet]-[Slow Light]"],"expect":{"artist":"Nova Quartet","title":"Slow Light","forWhom":"ANNA"}},
+  {"name":"title only","args":["Re: SW37"],"expect":{"artist":"","title":"SW37","forWhom":""}}
+]}

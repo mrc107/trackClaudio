@@ -1,0 +1,12 @@
+{"fn": "extractUrls", "cases": [
+  {"name":"one plain link","args":["Nova Quartet - Slow Light\nhttps://shop.example/item1.html"],"expect":["https://shop.example/item1.html"]},
+  {"name":"trailing punctuation is stripped","args":["see https://shop.example/a, and https://shop.example/b. Also (https://shop.example/c)!"],"expect":["https://shop.example/a","https://shop.example/b","https://shop.example/c"]},
+  {"name":"utm and fbclid tracking params are dropped","args":["https://shop.example/rel?utm_source=nl&utm_medium=mail&id=5&fbclid=abc"],"expect":["https://shop.example/rel?&id=5"]},
+  {"name":"&amp; is decoded","args":["https://shop.example/rel?a=1&amp;b=2"],"expect":["https://shop.example/rel?a=1&b=2"]},
+  {"name":"glued links are split","args":["https://shop.example/pic002.jpghttps://clone.nl/item85789.html"],"expect":["https://clone.nl/item85789.html"]},
+  {"name":"duplicate links (http/www/trailing slash variants) appear once","args":["https://shop.example/r/\nhttp://www.shop.example/r\nhttps://SHOP.example/r"],"expect":["https://shop.example/r/"]},
+  {"name":"images and ignored hosts are skipped","args":["https://shop.example/cover.JPG\nhttps://www.instagram.com/shop\nhttps://list-manage.com/unsub\nhttps://real.example/x"],"expect":["https://real.example/x"]},
+  {"name":"bandcamp, soundcloud, youtube and clone.nl in one mail","args":["https://nova.bandcamp.com/album/slow-light\nhttps://soundcloud.com/nova/slow-light\nhttps://youtu.be/dQw4w9WgXcQ\nhttps://clone.nl/item85789.html"],"expect":["https://nova.bandcamp.com/album/slow-light","https://soundcloud.com/nova/slow-light","https://youtu.be/dQw4w9WgXcQ","https://clone.nl/item85789.html"]},
+  {"name":"deejay.de product link","args":["https://www.deejay.de/Nova_Quartet_Slow_Light_Vinyl__1160044"],"expect":["https://www.deejay.de/Nova_Quartet_Slow_Light_Vinyl__1160044"]},
+  {"name":"mostly-bare-URL list mail","args":["https://a.example/one\nhttps://a.example/two\nhttps://b.example/three\n\nhttps://a.example/one\n\nciao"],"expect":["https://a.example/one","https://a.example/two","https://b.example/three"]}
+]}
