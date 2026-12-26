@@ -28,12 +28,17 @@ var O = (function () {
   /** "Artist - Title", "Label - Artist - Title", "... - CLONE.NL", "Fwd: ANNA[Artist]-[Title]", "Re: SW37". */
   function parseSubject(subject) {
     var s = String(subject || '').replace(/^\s*((re|fwd?|r|i)\s*:\s*)+/i, '').replace(/\s+/g, ' ').trim();
+    var tail = {}, c = s.match(/^(.*?)\s*\|\|\s*([^|]*)$/);            // our own order subject: "Artist - Title // Label || Cat#"
+    if (c) { s = c[1].trim(); if (c[2].trim()) tail.catno = c[2].trim(); }
+    var l = s.match(/^(.*?)\s+\/\/\s+(.+)$/);
+    if (l) { s = l[1].trim(); tail = { label: l[2].trim(), catno: tail.catno }; if (!tail.catno) delete tail.catno; }
+    var out = function (o) { for (var k in tail) o[k] = tail[k]; return o; };
     var who = s.match(/^([A-Za-z]+)\s*\[([^\]]*)\]\s*-\s*\[([^\]]*)\]/);
-    if (who) return { artist: who[2].trim(), title: who[3].trim(), forWhom: who[1].toUpperCase() };
+    if (who) return out({ artist: who[2].trim(), title: who[3].trim(), forWhom: who[1].toUpperCase() });
     var parts = s.split(/\s+[-–—|]\s+/).map(function (p) { return p.trim(); }).filter(Boolean);
     if (parts.length > 1 && /^[\w.-]+\.(nl|com|de|co\.uk|uk|fr|it|net)$|^bandcamp$/i.test(parts[parts.length - 1])) parts.pop();
-    if (parts.length >= 2) return { artist: parts[parts.length - 2], title: parts[parts.length - 1], forWhom: '' };
-    return { artist: '', title: parts[0] || '', forWhom: '' };
+    if (parts.length >= 2) return out({ artist: parts[parts.length - 2], title: parts[parts.length - 1], forWhom: '' });
+    return out({ artist: '', title: parts[0] || '', forWhom: '' });
   }
 
   function linkColumn(u) {
@@ -60,7 +65,8 @@ var O = (function () {
     r[ci('status')] = 'ordered';
     r[ci('artist')] = asText(sub.artist);
     r[ci('title')] = asText(sub.title);
-    r[ci('catno')] = P.guessCatno([sub.title, m.subject].concat(urls));
+    r[ci('catno')] = sub.catno ? asText(sub.catno) : P.guessCatno([sub.title, m.subject].concat(urls));
+    if (sub.label) r[ci('label')] = asText(sub.label);
     urls.forEach(function (u) {
       var c = ci(linkColumn(u));
       r[c] = r[c] ? r[c] + ' ' + u : u;

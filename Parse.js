@@ -169,6 +169,28 @@ var P = (function () {
     return /\bordin(o|ami|o anche)\b|\bprendimene\b|\bne voglio\b|\btienimi\b|\b(due|tre|2|3) copie\b/i.test(String(own || ''));
   }
 
+  /** Subject of an order mail: "Artist - Title // Label || Cat#". A part nobody knows is left out, never guessed. */
+  function orderSubject(r, label) {
+    var one = function (v) { return String(v || '').replace(/\s+/g, ' ').trim(); };
+    var cat = one(r.catno), lab = one(label), t = one(r.title || r.context || r.url);
+    if (cat) t = one(t.split('[' + cat + ']').join('').split('(' + cat + ')').join(''));
+    t = t.replace(/ [–—] /, ' - ');
+    var tail = (lab ? ' // ' + lab : '') + (cat ? ' || ' + cat : '');
+    return t.slice(0, Math.max(0, 200 - tail.length)).trim() + tail;
+  }
+
+  /** Record label a shop page states: schema.org recordLabel, else brand, else a "Label: X" line. '' when it says none. */
+  function recordLabel(html) {
+    var name = function (v) { v = Array.isArray(v) ? v[0] : v; return String((v && v.name) || (typeof v === 'string' ? v : '') || '').trim(); };
+    var nodes = ldNodes_(html), got = '';
+    ['recordLabel', 'brand'].forEach(function (k) { nodes.forEach(function (n) { if (!got) got = name(n[k]); }); });
+    if (!got) {
+      var m = String(html || '').match(/>\s*(?:record\s*)?label\s*:\s*(?:<\/[a-z]+>\s*)*(?:<a\b[^>]*>\s*)?([^<>]{2,60})</i);
+      if (m) got = decodeEntities(m[1]).trim();
+    }
+    return got.slice(0, 60);
+  }
+
   /** Links an order email refers to (quoted promo included). Several links → keep those matching the subject. */
   function orderedUrls(subject, body) {
     var urls = extractUrls(String(body || '').replace(/^\s*>+\s?/gm, '').replace(/<(https?:[^>]+)>/g, ' $1 '));
@@ -524,7 +546,7 @@ var P = (function () {
     contextFor: contextFor, ogMeta: ogMeta, parseBandcamp: parseBandcamp, findMp3s: findMp3s, guessCatno: guessCatno,
     parseDeejaySearch: parseDeejaySearch, deejaySearchUrl: deejaySearchUrl, youtubeId: youtubeId,
     soundcloudWidget: soundcloudWidget, cleanTitle: cleanTitle, labeledCatno: labeledCatno, storeSnippets: storeSnippets,
-    snippetTitle: snippetTitle, isOrderText: isOrderText, orderedUrls: orderedUrls, orderBody: orderBody,
+    snippetTitle: snippetTitle, isOrderText: isOrderText, orderSubject: orderSubject, recordLabel: recordLabel, orderedUrls: orderedUrls, orderBody: orderBody,
     slugTitle: slugTitle, genresFromLabels: genresFromLabels, rankSources: rankSources, decodeEntities: decodeEntities,
     escapeHtml: escapeHtml, stripMarkup: stripMarkup,
     isOrderConfirmation: isOrderConfirmation, mentionsRelease: mentionsRelease,

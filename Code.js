@@ -454,9 +454,19 @@ function api_setSend(on) {
 }
 
 function orderSubject_(r) {
-  var t = String(r.title || r.context || r.url).replace(/\s+/g, ' ').trim();
-  if (r.catno && t.toUpperCase().indexOf(r.catno) < 0) t += ' ' + r.catno;
-  return t.slice(0, 200);
+  return P.orderSubject(r, orderLabel_(r));
+}
+
+/** The record's label: from a release already tracked with this cat#, else from the shop page. '' when neither says. */
+function orderLabel_(r) {
+  try {
+    var sh = r.catno && sheet_('Releases');
+    if (sh && sh.getLastRow() > 1) {
+      var v = sh.getDataRange().getValues(), c = v[0].indexOf('catno'), l = v[0].indexOf('label');
+      for (var i = 1; i < v.length; i++) if (l >= 0 && v[i][l] && String(v[i][c]).trim().toUpperCase() === String(r.catno).toUpperCase()) return String(v[i][l]);
+    }
+    return r.url ? P.recordLabel(fetch_(r.url)) : '';
+  } catch (e) { return ''; }                                                // the order goes out without a label, it is not held up
 }
 
 /* ============================== Links table ============================== */
