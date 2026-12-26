@@ -30,8 +30,8 @@ var O = (function () {
     var s = String(subject || '').replace(/^\s*((re|fwd?|r|i)\s*:\s*)+/i, '').replace(/\s+/g, ' ').trim();
     var tail = {}, c = s.match(/^(.*?)\s*\|\|\s*([^|]*)$/);            // our own order subject: "Artist - Title // Label || Cat#"
     if (c) { s = c[1].trim(); if (c[2].trim()) tail.catno = c[2].trim(); }
-    var l = s.match(/^(.*?)\s+\/\/\s+(.+)$/);
-    if (l) { s = l[1].trim(); tail = { label: l[2].trim(), catno: tail.catno }; if (!tail.catno) delete tail.catno; }
+    var l = s.match(/^(.*?)\s+\/\/\s+(.+)$/);                              // "OUT NOW // Artist - Title" is a shop's, not ours
+    if (l && (c || (/ [-–—] /.test(l[1]) && !/ [-–—] /.test(l[2])))) { s = l[1].trim(); tail = { label: l[2].trim(), catno: tail.catno }; if (!tail.catno) delete tail.catno; }
     var out = function (o) { for (var k in tail) o[k] = tail[k]; return o; };
     var who = s.match(/^([A-Za-z]+)\s*\[([^\]]*)\]\s*-\s*\[([^\]]*)\]/);
     if (who) return out({ artist: who[2].trim(), title: who[3].trim(), forWhom: who[1].toUpperCase() });
@@ -100,7 +100,7 @@ var O = (function () {
       if (!P.isOrderText(own)) { out.processed.push(m.id); out.kind[m.id] = 'skip'; return; }
       var sub = parseSubject(m.subject);
       // Not a release subject (a totale/ordini thread, empty): leave it unlogged for the daily cloud run / skill.
-      if (!sub.title || NOT_RELEASE.test(m.subject)) return;
+      if (!sub.title || NOT_RELEASE.test(sub.label || sub.catno ? sub.artist + ' ' + sub.title : m.subject)) return;
       var key = releaseKey(sub.artist, sub.title), t = key.split('|')[1];
       var hit = byKey[key] || (byTitle[t] && byTitle[t].length === 1 ? byTitle[t][0] : null);
       if (!hit) {

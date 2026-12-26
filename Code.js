@@ -327,6 +327,11 @@ function api_audio(url) {
  * After order/skip, every thread whose links are all ordered/skipped is archived; reopen moves them back.
  */
 function api_act(id, action, draftOnly) {
+  var label = '';
+  if (action === 'order') {                                       // read the shop page BEFORE the lock: a slow shop must not block other buttons
+    var peek = new LinkDb_().get(id), ps = peek && shopOf_(peek);
+    if (peek && !(ps && ps.order === 'web')) label = orderLabel_(peek, ps);
+  }
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -343,7 +348,7 @@ function api_act(id, action, draftOnly) {
       var send = PropertiesService.getScriptProperties().getProperty('SEND_ORDERS') === 'true' && !draftOnly;   // draftOnly: the phone page never sends mail
       var msg = GmailApp.getMessageById(r.msg_id);
       var body = P.orderBody(r.url);
-      var opts = { subject: orderSubject_(r), htmlBody: body.html };
+      var opts = { subject: P.orderSubject(r, label), htmlBody: body.html };
       if (send) { msg.reply(body.plain, opts); out.sent = true; }
       else { var d = msg.createDraftReply(body.plain, opts); r.draft_id = d.getId(); out.draft = true; }
       r.status = 'ordered';
@@ -453,19 +458,15 @@ function api_setSend(on) {
   return on;
 }
 
-function orderSubject_(r) {
-  return P.orderSubject(r, orderLabel_(r));
-}
-
-/** The record's label: from a release already tracked with this cat#, else from the shop page. '' when neither says. */
-function orderLabel_(r) {
+/** The record's label: from a release already tracked with this cat#, else from the shop page. '' when neither says, or when it is only the shop's own name. */
+function orderLabel_(r, shop) {
   try {
-    var sh = r.catno && sheet_('Releases');
+    var sh = r.catno && SpreadsheetApp.getActive().getSheetByName('Releases');
     if (sh && sh.getLastRow() > 1) {
-      var v = sh.getDataRange().getValues(), c = v[0].indexOf('catno'), l = v[0].indexOf('label');
-      for (var i = 1; i < v.length; i++) if (l >= 0 && v[i][l] && String(v[i][c]).trim().toUpperCase() === String(r.catno).toUpperCase()) return String(v[i][l]);
+      var v = sh.getDataRange().getValues(), c = v[0].indexOf('catno'), l = v[0].indexOf('label'), cat = String(r.catno).trim().toUpperCase();
+      for (var i = 1; i < v.length; i++) if (l >= 0 && v[i][l] && String(v[i][c]).trim().toUpperCase() === cat) return String(v[i][l]);
     }
-    return r.url ? P.recordLabel(fetch_(r.url)) : '';
+    return r.url ? P.notTheShop(P.recordLabel(fetch_(r.url)), shop && shop.name, P.hostOf(r.url)) : '';
   } catch (e) { return ''; }                                                // the order goes out without a label, it is not held up
 }
 

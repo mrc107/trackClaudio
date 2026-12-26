@@ -191,6 +191,13 @@ var P = (function () {
     return got.slice(0, 60);
   }
 
+  /** Shop pages often give the shop itself as the brand: such a "label" is dropped. */
+  function notTheShop(label, shopName, host) {
+    var flat = function (v) { return String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); };
+    var l = flat(label), names = [flat(shopName), flat(host), flat(String(host || '').replace(/^www\./, '').replace(/(\.co)?\.[a-z]+$/, ''))];
+    return l && !names.some(function (n) { return n && (l === n || l === n + 'records'); }) ? label : '';
+  }
+
   /** Links an order email refers to (quoted promo included). Several links → keep those matching the subject. */
   function orderedUrls(subject, body) {
     var urls = extractUrls(String(body || '').replace(/^\s*>+\s?/gm, '').replace(/<(https?:[^>]+)>/g, ' $1 '));
@@ -546,7 +553,7 @@ var P = (function () {
     contextFor: contextFor, ogMeta: ogMeta, parseBandcamp: parseBandcamp, findMp3s: findMp3s, guessCatno: guessCatno,
     parseDeejaySearch: parseDeejaySearch, deejaySearchUrl: deejaySearchUrl, youtubeId: youtubeId,
     soundcloudWidget: soundcloudWidget, cleanTitle: cleanTitle, labeledCatno: labeledCatno, storeSnippets: storeSnippets,
-    snippetTitle: snippetTitle, isOrderText: isOrderText, orderSubject: orderSubject, recordLabel: recordLabel, orderedUrls: orderedUrls, orderBody: orderBody,
+    snippetTitle: snippetTitle, isOrderText: isOrderText, orderSubject: orderSubject, recordLabel: recordLabel, notTheShop: notTheShop, orderedUrls: orderedUrls, orderBody: orderBody,
     slugTitle: slugTitle, genresFromLabels: genresFromLabels, rankSources: rankSources, decodeEntities: decodeEntities,
     escapeHtml: escapeHtml, stripMarkup: stripMarkup,
     isOrderConfirmation: isOrderConfirmation, mentionsRelease: mentionsRelease,
